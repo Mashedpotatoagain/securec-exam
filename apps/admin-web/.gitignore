@@ -1,0 +1,4 @@
+# Build output of the end-to-end run and Playwright's own output
+dist-e2e/
+test-results/
+playwright-report/

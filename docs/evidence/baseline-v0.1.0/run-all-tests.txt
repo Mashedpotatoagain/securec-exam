@@ -1,0 +1,221 @@
+Command: pwsh -NoProfile -File scripts/testing/run-all-tests.ps1
+Machine: Windows 11 Pro 10.0.26200, Intel Core i7-12700T (12 cores, 20 threads), 15.7 GB RAM
+Toolchain: Python 3.13.5, Node 24.18, SQLite (development database), development runner with zig cc
+Tree: the files committed as v0.1.0
+
+started 2026-11-26T09:24:57.7529052+05:30
+
+===== backend =====
+........................................................................ [ 32%]
+....................s................................................... [ 64%]
+........................................................................ [ 96%]
+.......                                                                  [100%]
+============================== warnings summary ===============================
+..\..\.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\Moawapang\CODE\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_migrations.py::test_upgrade_matches_models_and_downgrade_removes_everything
+tests/test_migrations.py::test_upgrade_matches_models_and_downgrade_removes_everything
+  D:\Moawapang\CODE\.venv\Lib\site-packages\alembic\config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+222 passed, 1 skipped, 3 warnings in 46.16s
+
+===== worker =====
+...................................................................      [100%]
+67 passed in 24.92s
+
+===== integration =====
+============================= test session starts =============================
+platform win32 -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\Moawapang\CODE\tests\integration
+plugins: anyio-4.16.0, platformdirs-4.14.8
+collected 17 items
+
+tests\integration\test_compile_pipeline.py ......                        [ 35%]
+tests\integration\test_sample_exam.py ...........                        [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\Moawapang\CODE\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 17 passed, 1 warning in 17.11s ========================
+
+===== shared =====
+npm notice run securec-exam@0.1.0 npx
+npm notice run vitest run
+
+ RUN  v5.1.2 D:/Moawapang/CODE/packages/shared-validation
+
+
+ Test Files  1 passed (1)
+      Tests  14 passed (14)
+   Start at  09:26:35
+   Duration  401ms (import 75%, tests 16%, transform 5%, worker 3%)
+
+
+===== desktop-unit =====
+npm notice run securec-exam@0.1.0 npx
+npm notice run tsc --noEmit -p tsconfig.json
+npm notice run securec-exam@0.1.0 npx
+npm notice run vitest run
+
+ RUN  v5.1.2 D:/Moawapang/CODE/apps/student-desktop
+
+
+ Test Files  5 passed (5)
+      Tests  137 passed (137)
+   Start at  09:26:39
+   Duration  2.49s (environment 57%, tests 16%, transform 13%, import 13%, worker 1%)
+
+
+===== admin-unit =====
+npm notice run securec-exam@0.1.0 npx
+npm notice run tsc --noEmit -p tsconfig.json
+npm notice run securec-exam@0.1.0 npx
+npm notice run vitest run
+
+ RUN  v5.1.2 D:/Moawapang/CODE/apps/admin-web
+
+
+ Test Files  16 passed (16)
+      Tests  268 passed (268)
+   Start at  09:26:45
+   Duration  33.12s (environment 63%, tests 17%, setup 15%, import 4%, transform 1%)
+
+Environment  jsdom was created 16 times · 19.16s total, 63% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+
+===== desktop-e2e =====
+npm notice run @securec/student-desktop@0.1.0 build
+npm notice run tsc --noEmit -p tsconfig.json && npm run build:renderer && npm run build:main
+npm notice run @securec/student-desktop@0.1.0 build:renderer
+npm notice run vite build
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 937 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                            0.45 kB │ gzip:   0.28 kB
+dist/assets/editor.worker-BqfGnwmN.js    341.86 kB
+dist/assets/register-Db0iUD3Z.css          0.50 kB │ gzip:   0.18 kB
+dist/assets/index-CuF2_63e.css           112.99 kB │ gzip:  18.32 kB
+dist/assets/cpp-C7h46wYY.js                4.74 kB │ gzip:   2.02 kB
+dist/assets/register--eQ-toH0.js          71.59 kB │ gzip:  19.56 kB
+dist/assets/index-BsaRIiCQ.js          3,430.22 kB │ gzip: 894.37 kB
+
+✓ built in 1.15s
+npm notice run @securec/student-desktop@0.1.0 build:main
+npm notice run node scripts/build-main.mjs
+
+  dist-electron\main.cjs  823.9kb
+
+Done in 86ms
+
+  dist-electron\preload.cjs  1.9kb
+
+Done in 7ms
+npm notice run securec-exam@0.1.0 npx
+npm notice run playwright test
+
+Running 2 tests using 1 worker
+
+(node:30716) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests\e2e\exam.spec.ts:49:1 › a student sits the examination from sign-in to a server-confirmed receipt (58.7s)
+  ✓  2 tests\e2e\exam.spec.ts:221:1 › work survives a network outage and a crash; re-entry and emergency exit need authorisation (42.9s)
+
+  2 passed (1.9m)
+
+===== admin-e2e =====
+npm notice run securec-exam@0.1.0 npx
+npm notice run playwright test
+[backend] INFO:     Started server process [25100]
+[backend] INFO:     Waiting for application startup.
+[backend] INFO:     Application startup complete.
+[backend] INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+[portal] (node:26364) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[portal] (Use `node --trace-warnings ...` to show where the warning was created)
+[portal] npm notice run securec-exam@0.1.0 npx
+[portal] npm notice run vite build
+[portal] (node:18308) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[portal] (Use `node --trace-warnings ...` to show where the warning was created)
+[portal] (node:34168) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[portal] (Use `node --trace-warnings ...` to show where the warning was created)
+[portal] npm notice run securec-exam@0.1.0 npx
+[portal] npm notice run vite preview
+[portal] (node:21248) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[portal] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 14 tests using 1 worker
+
+(node:24252) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[backend] INFO:     127.0.0.1:29286 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+[backend] INFO:     127.0.0.1:29293 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+  ✓   1 tests\01-portal.spec.ts:12:1 › instructor reviews the practice examination, starts it and sees the live monitor (4.0s)
+  ✓   2 tests\01-portal.spec.ts:99:1 › teaching assistant sees submissions but neither the monitor nor incidents (2.0s)
+[backend] INFO:     127.0.0.1:29323 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+[backend] INFO:     127.0.0.1:29327 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+  ✓   3 tests\02-full-flow.spec.ts:21:1 › live monitoring: students join, alerts and assistance arrive, staff act on a session (4.8s)
+  ✓   4 tests\02-full-flow.spec.ts:156:1 › incidents: filter, open, read the events and record a review (1.4s)
+  ✓   5 tests\02-full-flow.spec.ts:197:1 › submissions: table, code view, marks, downloads and exports (9.9s)
+[backend] INFO:     127.0.0.1:50186 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+  ✓   6 tests\02-full-flow.spec.ts:272:1 › instructor reinstates a submitted session, finalises it and creates a recovery submission (2.4s)
+  ✓   7 tests\02-full-flow.spec.ts:327:1 › extensions, waivers, policy validation, staff and the audit trail (4.3s)
+  ✓   8 tests\02-full-flow.spec.ts:442:1 › a new examination: details, questions, test cases, roster upload, credentials, lifecycle (7.6s)
+  ✓   9 tests\02-full-flow.spec.ts:634:1 › administration: users, one-time password, courses, settings, system status, audit log (9.1s)
+  ✓  10 tests\02-full-flow.spec.ts:739:1 › a new account must change its one-time password before anything else (1.3s)
+[backend] INFO:     127.0.0.1:21480 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+[backend] INFO:     127.0.0.1:21484 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+  ✓  11 tests\02-full-flow.spec.ts:773:1 › an invigilator sees the live tabs and only the actions they were granted (1.8s)
+  ✓  12 tests\03-accessibility.spec.ts:230:1 › sign-in page (689ms)
+[backend] INFO:     127.0.0.1:21506 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+[backend] INFO:     127.0.0.1:21512 - "WebSocket /api/v1/ws/monitor/e1db6acc-1fe7-49b2-a52b-13cc625a6d90" [accepted]
+[backend] INFO:     connection open
+  ✓  13 tests\03-accessibility.spec.ts:265:1 › examination pages, in both colour schemes (11.4s)
+  ✓  14 tests\03-accessibility.spec.ts:370:1 › administration pages, in both colour schemes (3.0s)
+
+  14 passed (1.3m)
+
+===== mutation =====
+CAUGHT hidden test cases are filtered out of the student's paper
+CAUGHT a session is visible only to its owner
+CAUGHT automatic finalisation requires a confirmed condition
+CAUGHT revisions sent after finalisation are quarantined
+CAUGHT a second application instance is refused while the first is alive
+CAUGHT questions are withheld until the session has started
+CAUGHT export paths are sanitised
+CAUGHT the worker API requires the worker token
+CAUGHT group-limited staff receive only their group's messages
+CAUGHT a final submission cannot be repeated with another key
+CAUGHT authentication releases the database before the endpoint runs
+CAUGHT production gives jobs only to an isolating worker that passed its self-test
+
+12/12 mutations caught
+
+===== summary =====
+backend        passed
+worker         passed
+integration    passed
+shared         passed
+desktop-unit   passed
+admin-unit     passed
+desktop-e2e    passed
+admin-e2e      passed
+mutation       passed
+finished 2026-11-26T09:31:16.6650894+05:30 exit=0

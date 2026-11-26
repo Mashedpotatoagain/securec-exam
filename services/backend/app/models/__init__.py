@@ -1,0 +1,85 @@
+"""ORM models. Importing this package registers every table on ``Base.metadata``."""
+
+from app.models.base import Base
+from app.models.code import CodeRevision, CompilationJob, ExecutionResult, WorkerHeartbeat
+from app.models.exam import (
+    Announcement,
+    AssistanceRequest,
+    Examination,
+    ExaminationCandidate,
+    ExaminationExtension,
+    ExaminationGroup,
+    ExaminationPolicy,
+    ExaminationQuestion,
+    InvigilatorAssignment,
+    PreflightException,
+    QuestionAssignment,
+    TestCase,
+)
+from app.models.identity import (
+    Course,
+    CourseEnrollment,
+    InstitutionSetting,
+    OidcLoginRequest,
+    RefreshToken,
+    RoleModel,
+    StudentProfile,
+    User,
+    UserRole,
+)
+from app.models.security import (
+    AppendOnlyViolation,
+    AuditLog,
+    IncidentReview,
+    SecurityEvent,
+    SecurityIncident,
+)
+from app.models.session import (
+    ExaminationSession,
+    PlatformCapability,
+    SessionHeartbeat,
+    SessionStateTransition,
+)
+from app.models.submission import SimilarityPair, SimilarityReport, Submission, SubmissionFile
+
+__all__ = [
+    "Announcement",
+    "AppendOnlyViolation",
+    "AssistanceRequest",
+    "AuditLog",
+    "Base",
+    "CodeRevision",
+    "CompilationJob",
+    "Course",
+    "CourseEnrollment",
+    "Examination",
+    "ExaminationCandidate",
+    "ExaminationExtension",
+    "ExaminationGroup",
+    "ExaminationPolicy",
+    "ExaminationQuestion",
+    "ExaminationSession",
+    "ExecutionResult",
+    "IncidentReview",
+    "InstitutionSetting",
+    "InvigilatorAssignment",
+    "OidcLoginRequest",
+    "PlatformCapability",
+    "PreflightException",
+    "QuestionAssignment",
+    "RefreshToken",
+    "RoleModel",
+    "SecurityEvent",
+    "SecurityIncident",
+    "SessionHeartbeat",
+    "SessionStateTransition",
+    "SimilarityPair",
+    "SimilarityReport",
+    "StudentProfile",
+    "Submission",
+    "SubmissionFile",
+    "TestCase",
+    "User",
+    "UserRole",
+    "WorkerHeartbeat",
+]

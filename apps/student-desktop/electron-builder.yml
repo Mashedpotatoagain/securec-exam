@@ -1,0 +1,81 @@
+# electron-builder configuration for the SecureC Exam student client.
+#
+# The application has no runtime node_modules: the main process and preload are
+# single bundled files (dist-electron) and the renderer is static (dist).
+
+appId: edu.securec.exam.student
+productName: SecureC Exam
+copyright: SecureC Exam
+directories:
+  output: release
+  # Application icons go here (icon.ico, icon.icns, icon.png). The repository ships none, so a
+  # build made as-is has Electron's default icon. See build-resources/README.md.
+  buildResources: build-resources
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+
+# To ship an installer that is already pointed at your server, place a
+# securec.config.json in the provisioning folder before building. It locks the
+# server address.
+#   { "serverUrl": "https://exam.example.edu" }
+# Only that one file is copied; without it the build still succeeds and the
+# client asks the student for the address. See provisioning/README.md.
+extraResources:
+  - from: provisioning
+    to: .
+    filter: ["securec.config.json"]
+
+# Electron fuses: switch off ways of running other code inside the packaged application.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  loadBrowserProcessSpecificV8Snapshot: false
+  grantFileProtocolExtraPrivileges: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: SecureC-Exam-Setup-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false            # installs for the current user: no administrator rights needed
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  runAfterFinish: false
+  deleteAppDataOnUninstall: false
+
+mac:
+  category: public.app-category.education
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  artifactName: SecureC-Exam-${version}-${arch}.${ext}
+  notarize: true               # needs APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID
+
+linux:
+  category: Education
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  artifactName: SecureC-Exam-${version}-${arch}.${ext}
+  maintainer: SecureC Exam
+deb:
+  depends: ["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0", "libuuid1", "libsecret-1-0"]
+
+publish: null

@@ -1,0 +1,93 @@
+# Builds the student desktop installers on each platform's own runner.
+#
+# STATUS: written but never executed. macOS and Linux installers have not been
+# built at all; see docs/PACKAGING_GUIDE.md for what has.
+#
+# Unsigned builds are produced unless the signing secrets below are configured.
+# Unsigned builds trigger operating-system warnings and are suitable for a
+# pilot only.
+#
+#   Windows:  CSC_LINK, CSC_KEY_PASSWORD                (code-signing certificate, base64 .pfx)
+#   macOS:    CSC_LINK, CSC_KEY_PASSWORD                (Developer ID Application certificate)
+#             APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID   (notarisation)
+#
+# Each job also writes a SHA-256 file beside every installer, and, when the
+# repository variable SECUREC_SERVER_URL is set, builds installers locked to
+# that server (apps/student-desktop/provisioning/README.md).
+# No icon is in the repository: add the files named in
+# apps/student-desktop/build-resources/README.md before a build meant for students.
+
+name: package
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  installers:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows (NSIS), os: windows-latest, script: package:win }
+          - { name: macOS (DMG, Intel and Apple Silicon), os: macos-14, script: package:mac }
+          - { name: Linux (AppImage and DEB), os: ubuntu-24.04, script: package:linux }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - run: node node_modules/electron/install.js
+      # Optional: lock the installers to one server. Set the repository variable
+      # SECUREC_SERVER_URL (Settings > Variables), for example https://exam.example.edu.
+      # Without it the installers ask each student for the server address.
+      - name: Provision the server address
+        if: vars.SECUREC_SERVER_URL != ''
+        shell: bash
+        env:
+          SERVER_URL: ${{ vars.SECUREC_SERVER_URL }}
+        run: |
+          mkdir -p apps/student-desktop/provisioning
+          printf '{ "serverUrl": "%s" }\n' "$SERVER_URL" > apps/student-desktop/provisioning/securec.config.json
+      - name: Build installer
+        run: npm run ${{ matrix.script }} -w @securec/student-desktop
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # One <installer>.sha256 beside each installer, in the format `sha256sum --check` reads.
+      - name: Checksums
+        shell: bash
+        working-directory: apps/student-desktop/release
+        run: |
+          for file in *.exe *.dmg *.AppImage *.deb; do
+            [ -f "$file" ] || continue
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum "$file" > "$file.sha256"
+            else
+              shasum -a 256 "$file" > "$file.sha256"
+            fi
+            cat "$file.sha256"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ runner.os }}
+          path: |
+            apps/student-desktop/release/*.exe
+            apps/student-desktop/release/*.dmg
+            apps/student-desktop/release/*.AppImage
+            apps/student-desktop/release/*.deb
+            apps/student-desktop/release/*.sha256
+          if-no-files-found: error

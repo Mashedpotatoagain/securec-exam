@@ -1,0 +1,109 @@
+# Development stack: PostgreSQL, Redis, the backend, one execution worker and
+# the admin portal, all on one machine.
+#
+#   cp .env.example .env        # then edit it
+#   docker compose up --build
+#   docker compose exec backend python -m app.cli migrate
+#   docker compose exec backend python -m app.cli seed-demo
+#
+# Portal: http://localhost:8080   API documentation: http://localhost:8000/api/v1/docs
+# The portal reaches the API through its own origin (http://localhost:8080/api),
+# forwarded by infrastructure/nginx/admin-dev.conf.
+#
+# This file is for development. The worker container is privileged and shares a
+# machine with the database here, which is exactly what production must not do.
+# Production files are in infrastructure/deployment.
+#
+# STATUS: written but not run during development (no container runtime was
+# available on the development machine).
+
+name: securec-exam-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: securec
+      POSTGRES_USER: securec
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U securec -d securec"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    environment:
+      SECUREC_ENV: development
+      SECUREC_DEMO_MODE: "1"
+      SECUREC_DATABASE_URL: postgresql+psycopg://securec:${POSTGRES_PASSWORD}@db:5432/securec
+      SECUREC_REDIS_URL: redis://redis:6379/0
+      SECUREC_SECRET_KEY: ${SECUREC_SECRET_KEY:?set SECUREC_SECRET_KEY in .env}
+      SECUREC_WORKER_TOKEN: ${SECUREC_WORKER_TOKEN:?set SECUREC_WORKER_TOKEN in .env}
+      SECUREC_INSTITUTION_NAME: ${SECUREC_INSTITUTION_NAME:-Demonstration Institute}
+      SECUREC_ALLOWED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,app://securec
+      SECUREC_PUBLIC_BASE_URL: http://localhost:8000
+      SECUREC_ADMIN_WEB_URL: http://localhost:8080
+      # One process in development: it serves the worker API and runs the scheduler itself.
+      SECUREC_SERVE_INTERNAL_API: "1"
+      SECUREC_RUN_SCHEDULER: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    privileged: true
+    cgroup: private
+    tmpfs:
+      - /var/local/lib/isolate:size=512m,exec,mode=0755
+    environment:
+      SECUREC_ENV: development
+      SECUREC_SANDBOX: isolate
+      SECUREC_INTERNAL_API_URL: http://backend:8000
+      SECUREC_WORKER_TOKEN: ${SECUREC_WORKER_TOKEN}
+      SECUREC_WORKER_CONCURRENCY: "2"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # The portal image serves static files and calls the API on its own origin.
+  # Production puts a reverse proxy in front of it; this stack has none, so a
+  # development-only nginx configuration is mounted that forwards /api (REST and
+  # WebSockets) to the backend service. Open the portal at http://localhost:8080.
+  admin-web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/admin-web.Dockerfile
+    volumes:
+      - ./infrastructure/nginx/admin-dev.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  db-data:

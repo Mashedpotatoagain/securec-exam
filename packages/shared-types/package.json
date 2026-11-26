@@ -1,0 +1,18 @@
+{
+  "name": "@securec/shared-types",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Types shared by the SecureC Exam desktop client and admin portal",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

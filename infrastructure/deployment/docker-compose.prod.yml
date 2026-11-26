@@ -1,0 +1,225 @@
+# Production stack for the SERVER host: reverse proxy, API, scheduler, the
+# private worker API, PostgreSQL and Redis.
+#
+# Execution workers are NOT here. They run on a separate virtual machine with
+# infrastructure/deployment/docker-compose.worker.yml.
+#
+#   docker compose --env-file .env -f infrastructure/deployment/docker-compose.prod.yml up -d --build
+#   docker compose --env-file .env -f infrastructure/deployment/docker-compose.prod.yml exec api python -m app.cli migrate
+#   docker compose --env-file .env -f infrastructure/deployment/docker-compose.prod.yml exec api python -m app.cli check-config
+#   docker compose --env-file .env -f infrastructure/deployment/docker-compose.prod.yml exec api \
+#       python -m app.cli create-admin --email admin@example.edu --name "Site Administrator"
+#
+# Only the proxy publishes ports. The database, Redis, the scheduler and the
+# worker-facing listener are on networks with no route to the outside. The
+# Docker socket is not mounted anywhere.
+#
+# Networks:
+#   edge     the proxy's published ports
+#   app      proxy <-> api / internal / admin-web        (internal: no route out)
+#   data     backend <-> PostgreSQL / Redis              (internal: no route out)
+#   egress   outbound only, for the public API           (institutional sign-in)
+#   monitor  optional monitoring profile, loopback port
+#
+# Database connections: every backend process opens at most
+# SECUREC_DB_POOL_SIZE + SECUREC_DB_MAX_OVERFLOW connections (10 + 10 by default).
+# This file starts api (x N), scheduler and internal, so the total is
+# (N + 2) x 20. Keep it below PostgreSQL's max_connections (100 by default,
+# a few of which are reserved): N = 1 or 2 fits; from N = 3 lower the pool
+# settings in .env or raise max_connections.
+#
+# STATUS: written but not run during development.
+
+name: securec-exam
+
+x-backend: &backend
+  build:
+    context: ../..
+    dockerfile: infrastructure/docker/backend.Dockerfile
+  image: securec/backend:0.1.0
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  environment: &backend-env
+    SECUREC_ENV: production
+    SECUREC_DATABASE_URL: postgresql+psycopg://securec:${POSTGRES_PASSWORD}@db:5432/securec
+    SECUREC_REDIS_URL: redis://redis:6379/0
+    SECUREC_SECRET_KEY: ${SECUREC_SECRET_KEY:?required}
+    SECUREC_WORKER_TOKEN: ${SECUREC_WORKER_TOKEN:?required}
+    SECUREC_INSTITUTION_NAME: ${SECUREC_INSTITUTION_NAME:?required}
+    SECUREC_PUBLIC_BASE_URL: https://${SECUREC_PUBLIC_HOST:?required}
+    SECUREC_ADMIN_WEB_URL: https://${SECUREC_PUBLIC_HOST}
+    SECUREC_ALLOWED_ORIGINS: https://${SECUREC_PUBLIC_HOST},app://securec
+    SECUREC_ALLOWED_EMAIL_DOMAINS: ${SECUREC_ALLOWED_EMAIL_DOMAINS:-}
+    SECUREC_OIDC_ISSUER: ${SECUREC_OIDC_ISSUER:-}
+    SECUREC_OIDC_CLIENT_ID: ${SECUREC_OIDC_CLIENT_ID:-}
+    SECUREC_OIDC_CLIENT_SECRET: ${SECUREC_OIDC_CLIENT_SECRET:-}
+    SECUREC_OIDC_PROVIDER_NAME: ${SECUREC_OIDC_PROVIDER_NAME:-Institution account}
+    SECUREC_MIN_CLIENT_VERSION: ${SECUREC_MIN_CLIENT_VERSION:-0.1.0}
+    SECUREC_DEFAULT_SUBMISSION_RETENTION_DAYS: ${SECUREC_DEFAULT_SUBMISSION_RETENTION_DAYS:-365}
+    SECUREC_DEFAULT_INCIDENT_RETENTION_DAYS: ${SECUREC_DEFAULT_INCIDENT_RETENTION_DAYS:-180}
+    SECUREC_TRUSTED_PROXY_COUNT: "1"
+    # Connections per backend process; see the arithmetic at the top of this file.
+    SECUREC_DB_POOL_SIZE: ${SECUREC_DB_POOL_SIZE:-10}
+    SECUREC_DB_MAX_OVERFLOW: ${SECUREC_DB_MAX_OVERFLOW:-10}
+    # Sign-in attempts per minute: per identifier (the brute-force control) and per client address.
+    SECUREC_LOGIN_RATE_PER_MINUTE: ${SECUREC_LOGIN_RATE_PER_MINUTE:-10}
+    SECUREC_LOGIN_RATE_PER_ADDRESS_PER_MINUTE: ${SECUREC_LOGIN_RATE_PER_ADDRESS_PER_MINUTE:-600}
+    SECUREC_DEMO_MODE: "0"
+    SECUREC_AUTO_CREATE_SCHEMA: "0"
+    SECUREC_SERVE_INTERNAL_API: "0"
+    SECUREC_DOCS_ENABLED: "0"
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "443:443"
+      - "80:80"
+      # The private worker API. Bind this to the interface that faces the worker network only
+      # (SECUREC_INTERNAL_BIND in .env), and restrict it with the host firewall to the worker
+      # virtual machine's address. The default, 127.0.0.1, is reachable by no worker.
+      - "${SECUREC_INTERNAL_BIND:-127.0.0.1}:8443:8443"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # See infrastructure/nginx/certs/README.md for the four files expected here.
+      - ../nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - api
+      - internal
+      - admin-web
+    networks: [edge, app]
+
+  admin-web:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/admin-web.Dockerfile
+    image: securec/admin-web:0.1.0
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    networks: [app]
+
+  # Public API. Scale with: --scale api=3 (then reload the proxy, and see the
+  # connection arithmetic at the top of this file).
+  #
+  # "egress" gives this service, and only this one, a route out, which
+  # institutional sign-in needs (discovery document, token endpoint, signing
+  # keys of the identity provider). It publishes no port. Restrict it in the
+  # host firewall to the identity provider's addresses; if you use examination
+  # credentials only, remove "egress" from this list.
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SECUREC_RUN_SCHEDULER: "0"
+    networks: [app, data, egress]
+
+  # Exactly one scheduler: deadlines, heartbeats, job recovery, retention.
+  scheduler:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SECUREC_RUN_SCHEDULER: "1"
+    networks: [data]
+
+  # Worker-facing API on its own listener. It serves /internal/v1/worker/* and nothing else.
+  internal:
+    <<: *backend
+    command: ["uvicorn", "app.internal_main:app", "--host", "0.0.0.0", "--port", "8100", "--no-server-header"]
+    environment:
+      <<: *backend-env
+      SECUREC_RUN_SCHEDULER: "0"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/internal/health', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+    networks: [app, data]
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: securec
+      POSTGRES_USER: securec
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U securec -d securec"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+
+  # ----- optional monitoring: docker compose --profile monitoring up -d -----
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    # A port can be published only from a network that is not internal, hence "monitor".
+    networks: [app, data, monitor]
+
+  blackbox:
+    profiles: [monitoring]
+    image: prom/blackbox-exporter:v0.27.0
+    restart: unless-stopped
+    networks: [app]
+
+  postgres-exporter:
+    profiles: [monitoring]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgresql://securec:${POSTGRES_PASSWORD}@db:5432/securec?sslmode=disable
+    networks: [data]
+
+  redis-exporter:
+    profiles: [monitoring]
+    image: oliver006/redis_exporter:v1.74.0
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    networks: [data]
+
+networks:
+  edge: {}
+  app:
+    internal: true
+  data:
+    internal: true
+  # Outbound only: attached to "api" alone, and nothing on it publishes a port.
+  egress: {}
+  # Used by the optional monitoring profile so Prometheus can publish its loopback port.
+  monitor: {}
+
+volumes:
+  db-data:
+  prometheus-data:

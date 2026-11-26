@@ -1,0 +1,3 @@
+# Extra packages for tests/load/loadtest.py, on top of services/backend/requirements-dev.txt
+psutil==7.2.2
+websockets==17.4

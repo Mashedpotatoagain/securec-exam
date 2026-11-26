@@ -1,0 +1,20 @@
+# Runtime dependencies for the SecureC Exam backend. The versions of these
+# direct dependencies are pinned. Their own dependencies (transitive packages)
+# are NOT pinned: there is no lock file, so pip resolves them at install time.
+# For a reproducible production image, generate one on the target platform
+# (for example with `pip freeze` after a tested install) and install from it.
+fastapi==0.165.0
+uvicorn==0.54.0
+websockets==17.4
+sqlalchemy==2.1.9
+alembic==1.20.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+psycopg[binary]==3.3.9
+argon2-cffi==25.1.0
+pyjwt[crypto]==2.15.1
+cryptography==50.0.2
+openpyxl==3.1.5
+redis==8.2.0
+httpx==0.28.1
+python-multipart==0.0.34

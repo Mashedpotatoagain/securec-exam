@@ -1,0 +1,27 @@
+[project]
+name = "securec-exam-worker"
+version = "0.1.0"
+description = "SecureC Exam execution worker"
+requires-python = ">=3.11"
+dependencies = ["httpx==0.28.1"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I", "S"]
+ignore = ["E501", "S101", "S105", "S106", "S108", "S110", "S112"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["worker"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+markers = ["compiler: needs a C compiler on this machine"]

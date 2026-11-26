@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+/*
+ * Colour tokens. Light values are the default; the dark values apply when the
+ * operating system asks for a dark scheme. Every text/background pair below is
+ * chosen to meet WCAG 2.1 AA (4.5:1 for text, 3:1 for control boundaries).
+ */
+:root {
+  color-scheme: light dark;
+
+  --c-canvas: #f3f4f7;
+  --c-surface: #ffffff;
+  --c-raised: #f6f7f9;
+  --c-line: #d3d8e0;
+  --c-line-strong: #757f90;
+  --c-ink: #14171d;
+  --c-ink-muted: #4a5361;
+  --c-link: #1a47c4;
+  --c-accent: #1d4ed8;
+  --c-accent-hover: #1a3fae;
+  --c-accent-ink: #ffffff;
+  --c-danger-solid: #b3261e;
+  --c-danger-solid-hover: #8f1d17;
+  --c-danger-solid-ink: #ffffff;
+  --c-focus: #1d4ed8;
+  --c-overlay: rgb(15 18 24 / 0.55);
+  --c-mark: #ffe98a;
+
+  --c-neutral-bg: #e8eaee;
+  --c-neutral-fg: #333b47;
+  --c-info-bg: #dde9ff;
+  --c-info-fg: #173b96;
+  --c-success-bg: #d8f3df;
+  --c-success-fg: #11512a;
+  --c-warning-bg: #fcefc0;
+  --c-warning-fg: #6b3d0e;
+  --c-danger-bg: #fde1df;
+  --c-danger-fg: #8c1c16;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-canvas: #0e1117;
+    --c-surface: #161a22;
+    --c-raised: #1d222c;
+    --c-line: #2d3441;
+    --c-line-strong: #7a8597;
+    --c-ink: #e9ecf1;
+    --c-ink-muted: #aab2c0;
+    --c-link: #8fb6ff;
+    --c-accent: #8fb6ff;
+    --c-accent-hover: #b0cbff;
+    --c-accent-ink: #0a1020;
+    --c-danger-solid: #ff8a80;
+    --c-danger-solid-hover: #ffaba3;
+    --c-danger-solid-ink: #1c0604;
+    --c-focus: #b0cbff;
+    --c-overlay: rgb(0 0 0 / 0.65);
+    --c-mark: #4d3f08;
+
+    --c-neutral-bg: #272d38;
+    --c-neutral-fg: #d0d6e0;
+    --c-info-bg: #172a4f;
+    --c-info-fg: #c2d7ff;
+    --c-success-bg: #11341f;
+    --c-success-fg: #aaeabd;
+    --c-warning-bg: #3e300b;
+    --c-warning-fg: #f8d97f;
+    --c-danger-bg: #481816;
+    --c-danger-fg: #ffb8b2;
+  }
+}
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface);
+  --color-raised: var(--c-raised);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-ink: var(--c-ink);
+  --color-ink-muted: var(--c-ink-muted);
+  --color-link: var(--c-link);
+  --color-accent: var(--c-accent);
+  --color-accent-hover: var(--c-accent-hover);
+  --color-accent-ink: var(--c-accent-ink);
+  --color-danger-solid: var(--c-danger-solid);
+  --color-danger-solid-hover: var(--c-danger-solid-hover);
+  --color-danger-solid-ink: var(--c-danger-solid-ink);
+  --color-focus: var(--c-focus);
+  --color-overlay: var(--c-overlay);
+  --color-mark: var(--c-mark);
+
+  --color-neutral-bg: var(--c-neutral-bg);
+  --color-neutral-fg: var(--c-neutral-fg);
+  --color-info-bg: var(--c-info-bg);
+  --color-info-fg: var(--c-info-fg);
+  --color-success-bg: var(--c-success-bg);
+  --color-success-fg: var(--c-success-fg);
+  --color-warning-bg: var(--c-warning-bg);
+  --color-warning-fg: var(--c-warning-fg);
+  --color-danger-bg: var(--c-danger-bg);
+  --color-danger-fg: var(--c-danger-fg);
+}
+
+@layer base {
+  html {
+    background-color: var(--c-canvas);
+    color: var(--c-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100vh;
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  /* One visible focus style for every interactive element. */
+  :focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: 2px;
+  }
+
+  /* Elements focused by script (the main region, dialog bodies) need no ring. */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+
+  a {
+    color: var(--c-link);
+  }
+
+  ::placeholder {
+    color: var(--c-ink-muted);
+    opacity: 1;
+  }
+
+  /* Set while a dialog is open, in place of the inline style a library would inject. */
+  html.dialog-open {
+    overflow: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline-color: Highlight;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

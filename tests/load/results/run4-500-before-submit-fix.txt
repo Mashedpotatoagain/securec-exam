@@ -1,0 +1,14 @@
+Run 4, 2026-11-26: after the authentication fix, before a final submission could resume a session marked disconnected (see docs/PERFORMANCE_REPORT.md).
+command: loadtest.py --students 500 --steady 60
+
+
+=== 500 students ===
+  requests 11899  errors 113  {'run_request:409': 18, 'final_submit:409': 95}
+  server log: {'database_is_locked': 0, 'tracebacks': 0, 'lines': 0}
+  heartbeat            p50   3821.8 ms   p95  17434.3 ms   max  50105.7 ms
+  autosave             p50   3996.3 ms   p95  17597.5 ms   max  51990.4 ms
+  final_submit         p50    494.0 ms   p95   6521.9 ms   max  13364.2 ms
+  login                p50     98.3 ms   p95    122.4 ms   max    152.8 ms
+  compile_turnaround   p50  19542.7 ms   p95  36785.8 ms   max  54295.7 ms
+  autosave success 100.000%   submission success 81.000%   server CPU mean 61.7% of one core
+

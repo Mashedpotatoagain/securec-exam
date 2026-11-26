@@ -1,0 +1,84 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Build output
+dist/
+dist-electron/
+release/
+build/
+*.tsbuildinfo
+.vite/
+
+# Installers and packages, wherever they end up. Release files are published
+# with their checksums, never committed.
+*.exe
+*.msi
+*.dmg
+*.pkg
+*.AppImage
+*.deb
+*.rpm
+*.blockmap
+
+# Local runtime data
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db
+.data/
+.pytest_cache/
+.ruff_cache/
+coverage/
+playwright-report/
+test-results/
+*.log
+
+# Local tools: portable PostgreSQL, its data directory and password, downloads
+.tools/
+
+# Database dumps and backups (may contain student data)
+*.dump
+*.sql.gz
+*.pgdump
+backups/
+
+# Examination data taken out of the system (submissions, exports, rosters with
+# real students). Keep these outside the repository; this is a second fence.
+exports/
+submissions/
+private/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# TLS material for the reverse proxy and the worker: everything except the README
+infrastructure/nginx/certs/*
+!infrastructure/nginx/certs/README.md
+infrastructure/deployment/worker-ca/*
+!infrastructure/deployment/worker-ca/README.md
+
+# An institution's own client provisioning file (see apps/student-desktop/provisioning/README.md)
+apps/student-desktop/provisioning/securec.config.json
+
+# Generated credentials (roster one-time tokens must never be committed)
+*credentials*.csv
+*credentials*.xlsx
+
+# Assistant and editor state
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,68 @@
+# Execution worker stack for the WORKER host.
+#
+# Run this on a dedicated virtual machine. It must not also run the database,
+# the API, or anything else of value: if a student program ever escaped the
+# sandbox, this machine is what it would reach. Its only secret is the worker
+# token, which can do nothing but claim compile jobs and post their results.
+#
+# Firewall the worker host so that its only permitted outbound connection is to
+# the backend's private worker API (SECUREC_INTERNAL_API_URL), and allow no
+# inbound connections other than your own administration access.
+#
+#   docker compose --env-file .env -f infrastructure/deployment/docker-compose.worker.yml build
+#   docker compose --env-file .env -f infrastructure/deployment/docker-compose.worker.yml run --rm worker selftest
+#   docker compose --env-file .env -f infrastructure/deployment/docker-compose.worker.yml up -d
+#
+# The self-test must pass before the first examination. The worker also runs it
+# at every start and refuses jobs if any probe fails, and in production the
+# server gives jobs only to a worker that reports the isolate sandbox and a
+# passed self-test.
+#
+# .env on the worker host: SECUREC_INTERNAL_API_URL, SECUREC_WORKER_TOKEN,
+# SECUREC_WORKER_ID (unique per host), and optionally SECUREC_WORKER_CONCURRENCY
+# and SECUREC_INTERNAL_CA_BUNDLE.
+#
+# STATUS: written but not run during development (no Linux host was available).
+
+name: securec-exam-worker
+
+services:
+  worker:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    image: securec/worker:0.1.0
+    restart: unless-stopped
+    # isolate needs to create namespaces and control groups. This is why the host is dedicated.
+    privileged: true
+    cgroup: private
+    # Program files live in memory and count against each program's memory limit.
+    tmpfs:
+      - /var/local/lib/isolate:size=1g,exec,mode=0755
+      - /tmp
+    # Only for a private certificate authority: its PEM bundle, read-only.
+    # See infrastructure/deployment/worker-ca/README.md.
+    volumes:
+      - ./worker-ca:/etc/securec/ca:ro
+    environment:
+      SECUREC_ENV: production
+      SECUREC_SANDBOX: isolate
+      SECUREC_INTERNAL_API_URL: ${SECUREC_INTERNAL_API_URL:?required}
+      SECUREC_WORKER_TOKEN: ${SECUREC_WORKER_TOKEN:?required}
+      SECUREC_WORKER_CONCURRENCY: ${SECUREC_WORKER_CONCURRENCY:-4}
+      # The name this worker reports; shown on the portal's system page. Set a
+      # different SECUREC_WORKER_ID in the .env of every worker host: two workers
+      # with the same name overwrite each other's status. (This used to be derived
+      # from HOSTNAME, which most shells do not export to Compose.)
+      SECUREC_WORKER_ID: ${SECUREC_WORKER_ID:-worker-1}
+      # Optional: path inside the container of a PEM bundle used to verify the
+      # internal API's certificate, for example /etc/securec/ca/internal-ca.pem.
+      # A key with no value is passed through only when it is set in .env, so
+      # the default (public certificate authorities) applies otherwise.
+      SECUREC_INTERNAL_CA_BUNDLE:
+    # Program output is captured by the worker, never written to container logs.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

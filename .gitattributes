@@ -1,0 +1,15 @@
+# Text files are stored and checked out with LF endings on every platform.
+# The shell scripts, Dockerfiles and nginx configuration run on Linux and break
+# with CRLF; keeping one rule for everything avoids a Windows checkout that
+# differs from the tree the tests ran on.
+* text=auto eol=lf
+
+# Binary formats that may appear in the tree.
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.xlsx binary
+*.zip binary
+*.pdf binary
+*.woff2 binary

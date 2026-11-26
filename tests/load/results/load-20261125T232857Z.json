@@ -1,0 +1,506 @@
+{
+  "started_at": "2026-11-25T23:22:15.719112+00:00",
+  "machine": {
+    "platform": "win32",
+    "python": "3.13.5",
+    "cpu_logical": 20,
+    "cpu_physical": 12,
+    "memory_total_gb": 16.8,
+    "memory_available_gb_at_start": 2.2
+  },
+  "configuration": {
+    "server_processes": 1,
+    "database": "sqlite (temporary file)",
+    "redis": false,
+    "workers": "simulated",
+    "client_and_server_on_same_machine": true
+  },
+  "levels": [
+    {
+      "students": 50,
+      "steady_seconds": 60.0,
+      "ramp_seconds": 15.0,
+      "wall_seconds": 103.3,
+      "admitted_at_start": 50,
+      "entered_waiting_room": 50,
+      "failed_entry": 0,
+      "without_paper": 0,
+      "autosave": {
+        "attempts": 425,
+        "acknowledged": 425,
+        "success_rate": 1.0
+      },
+      "submission": {
+        "attempts": 50,
+        "confirmed": 50,
+        "success_rate": 1.0,
+        "server_sessions_submitted": 50,
+        "server_submission_files": 100
+      },
+      "compile": {
+        "jobs_completed": 50,
+        "jobs_failed": 0,
+        "worker_jobs_served": 150,
+        "simulated_workers": 4,
+        "simulated_service_ms": 300
+      },
+      "websocket": {
+        "connections": 3,
+        "messages": 516,
+        "megabytes": 1.85,
+        "dropped_or_failed": 0
+      },
+      "latency_ms": {
+        "acknowledge": {
+          "count": 50,
+          "p50_ms": 6.4,
+          "p95_ms": 11.6,
+          "p99_ms": 18.6,
+          "max_ms": 18.6
+        },
+        "autosave": {
+          "count": 425,
+          "p50_ms": 15.0,
+          "p95_ms": 31.7,
+          "p99_ms": 44.9,
+          "max_ms": 54.6
+        },
+        "compile_turnaround": {
+          "count": 50,
+          "p50_ms": 755.2,
+          "p95_ms": 775.5,
+          "p99_ms": 784.1,
+          "max_ms": 784.1
+        },
+        "enter_waiting_room": {
+          "count": 50,
+          "p50_ms": 8.3,
+          "p95_ms": 27.5,
+          "p99_ms": 40.0,
+          "max_ms": 40.0
+        },
+        "event": {
+          "count": 14,
+          "p50_ms": 10.0,
+          "p95_ms": 23.5,
+          "p99_ms": 23.5,
+          "max_ms": 23.5
+        },
+        "final_submit": {
+          "count": 50,
+          "p50_ms": 33.2,
+          "p95_ms": 50.7,
+          "p99_ms": 56.6,
+          "max_ms": 56.6
+        },
+        "heartbeat": {
+          "count": 600,
+          "p50_ms": 22.9,
+          "p95_ms": 43.9,
+          "p99_ms": 56.5,
+          "max_ms": 69.7
+        },
+        "job_poll": {
+          "count": 50,
+          "p50_ms": 24.3,
+          "p95_ms": 35.9,
+          "p99_ms": 44.3,
+          "max_ms": 44.3
+        },
+        "join": {
+          "count": 50,
+          "p50_ms": 8.6,
+          "p95_ms": 23.7,
+          "p99_ms": 35.5,
+          "max_ms": 35.5
+        },
+        "login": {
+          "count": 50,
+          "p50_ms": 104.2,
+          "p95_ms": 121.4,
+          "p99_ms": 133.9,
+          "max_ms": 133.9
+        },
+        "paper": {
+          "count": 50,
+          "p50_ms": 17.7,
+          "p95_ms": 36.5,
+          "p99_ms": 46.0,
+          "max_ms": 46.0
+        },
+        "preflight": {
+          "count": 50,
+          "p50_ms": 9.3,
+          "p95_ms": 26.2,
+          "p99_ms": 32.2,
+          "max_ms": 32.2
+        },
+        "run_request": {
+          "count": 50,
+          "p50_ms": 20.5,
+          "p95_ms": 34.5,
+          "p99_ms": 41.5,
+          "max_ms": 41.5
+        },
+        "start_examination": {
+          "count": 1,
+          "p50_ms": 140.5,
+          "p95_ms": 140.5,
+          "p99_ms": 140.5,
+          "max_ms": 140.5
+        }
+      },
+      "errors": {},
+      "requests_total": 1490,
+      "resources": {
+        "server_cpu_percent_of_one_core": {
+          "mean": 31.0,
+          "max": 112.1
+        },
+        "server_rss_mb": {
+          "mean": 128.1,
+          "max": 254.0
+        },
+        "system_cpu_percent": {
+          "mean": 5.8,
+          "max": 14.5
+        },
+        "system_memory_percent": {
+          "mean": 87.3,
+          "max": 88.2
+        }
+      },
+      "preparation_seconds": 3.6,
+      "database_file_mb": 1.4,
+      "server_log": {
+        "database_is_locked": 0,
+        "tracebacks": 0,
+        "lines": 0
+      }
+    },
+    {
+      "students": 100,
+      "steady_seconds": 60.0,
+      "ramp_seconds": 30.0,
+      "wall_seconds": 119.1,
+      "admitted_at_start": 100,
+      "entered_waiting_room": 100,
+      "failed_entry": 0,
+      "without_paper": 0,
+      "autosave": {
+        "attempts": 849,
+        "acknowledged": 849,
+        "success_rate": 1.0
+      },
+      "submission": {
+        "attempts": 100,
+        "confirmed": 100,
+        "success_rate": 1.0,
+        "server_sessions_submitted": 100,
+        "server_submission_files": 200
+      },
+      "compile": {
+        "jobs_completed": 97,
+        "jobs_failed": 0,
+        "worker_jobs_served": 297,
+        "simulated_workers": 4,
+        "simulated_service_ms": 300
+      },
+      "websocket": {
+        "connections": 3,
+        "messages": 612,
+        "megabytes": 3.6,
+        "dropped_or_failed": 0
+      },
+      "latency_ms": {
+        "acknowledge": {
+          "count": 100,
+          "p50_ms": 5.6,
+          "p95_ms": 14.7,
+          "p99_ms": 34.3,
+          "max_ms": 34.3
+        },
+        "autosave": {
+          "count": 849,
+          "p50_ms": 16.9,
+          "p95_ms": 33.6,
+          "p99_ms": 47.1,
+          "max_ms": 65.8
+        },
+        "compile_turnaround": {
+          "count": 97,
+          "p50_ms": 749.1,
+          "p95_ms": 782.3,
+          "p99_ms": 800.7,
+          "max_ms": 800.7
+        },
+        "enter_waiting_room": {
+          "count": 100,
+          "p50_ms": 7.8,
+          "p95_ms": 13.6,
+          "p99_ms": 19.7,
+          "max_ms": 19.7
+        },
+        "event": {
+          "count": 28,
+          "p50_ms": 10.2,
+          "p95_ms": 23.7,
+          "p99_ms": 32.6,
+          "max_ms": 32.6
+        },
+        "final_submit": {
+          "count": 100,
+          "p50_ms": 33.7,
+          "p95_ms": 61.4,
+          "p99_ms": 73.6,
+          "max_ms": 73.6
+        },
+        "heartbeat": {
+          "count": 1200,
+          "p50_ms": 23.7,
+          "p95_ms": 44.8,
+          "p99_ms": 60.4,
+          "max_ms": 92.4
+        },
+        "job_poll": {
+          "count": 97,
+          "p50_ms": 22.6,
+          "p95_ms": 39.1,
+          "p99_ms": 64.4,
+          "max_ms": 64.4
+        },
+        "join": {
+          "count": 100,
+          "p50_ms": 9.7,
+          "p95_ms": 18.3,
+          "p99_ms": 36.3,
+          "max_ms": 36.3
+        },
+        "login": {
+          "count": 100,
+          "p50_ms": 99.1,
+          "p95_ms": 119.0,
+          "p99_ms": 126.4,
+          "max_ms": 126.4
+        },
+        "paper": {
+          "count": 100,
+          "p50_ms": 21.2,
+          "p95_ms": 38.2,
+          "p99_ms": 74.2,
+          "max_ms": 74.2
+        },
+        "preflight": {
+          "count": 100,
+          "p50_ms": 9.8,
+          "p95_ms": 17.7,
+          "p99_ms": 29.4,
+          "max_ms": 29.4
+        },
+        "run_request": {
+          "count": 97,
+          "p50_ms": 17.7,
+          "p95_ms": 50.2,
+          "p99_ms": 72.6,
+          "max_ms": 72.6
+        },
+        "start_examination": {
+          "count": 1,
+          "p50_ms": 298.0,
+          "p95_ms": 298.0,
+          "p99_ms": 298.0,
+          "max_ms": 298.0
+        }
+      },
+      "errors": {},
+      "requests_total": 2972,
+      "resources": {
+        "server_cpu_percent_of_one_core": {
+          "mean": 43.4,
+          "max": 163.5
+        },
+        "server_rss_mb": {
+          "mean": 129.1,
+          "max": 188.3
+        },
+        "system_cpu_percent": {
+          "mean": 6.4,
+          "max": 37.5
+        },
+        "system_memory_percent": {
+          "mean": 87.5,
+          "max": 89.1
+        }
+      },
+      "preparation_seconds": 5.4,
+      "database_file_mb": 2.5,
+      "server_log": {
+        "database_is_locked": 0,
+        "tracebacks": 0,
+        "lines": 0
+      }
+    },
+    {
+      "students": 200,
+      "steady_seconds": 60.0,
+      "ramp_seconds": 60.0,
+      "wall_seconds": 148.9,
+      "admitted_at_start": 200,
+      "entered_waiting_room": 200,
+      "failed_entry": 0,
+      "without_paper": 0,
+      "autosave": {
+        "attempts": 1693,
+        "acknowledged": 1693,
+        "success_rate": 1.0
+      },
+      "submission": {
+        "attempts": 200,
+        "confirmed": 200,
+        "success_rate": 1.0,
+        "server_sessions_submitted": 200,
+        "server_submission_files": 400
+      },
+      "compile": {
+        "jobs_completed": 189,
+        "jobs_failed": 0,
+        "worker_jobs_served": 401,
+        "simulated_workers": 4,
+        "simulated_service_ms": 300
+      },
+      "websocket": {
+        "connections": 3,
+        "messages": 786,
+        "megabytes": 7.19,
+        "dropped_or_failed": 0
+      },
+      "latency_ms": {
+        "acknowledge": {
+          "count": 200,
+          "p50_ms": 6.0,
+          "p95_ms": 14.1,
+          "p99_ms": 39.0,
+          "max_ms": 41.3
+        },
+        "autosave": {
+          "count": 1693,
+          "p50_ms": 20.1,
+          "p95_ms": 46.2,
+          "p99_ms": 70.0,
+          "max_ms": 152.9
+        },
+        "compile_turnaround": {
+          "count": 189,
+          "p50_ms": 756.0,
+          "p95_ms": 804.7,
+          "p99_ms": 839.1,
+          "max_ms": 841.4
+        },
+        "enter_waiting_room": {
+          "count": 200,
+          "p50_ms": 7.5,
+          "p95_ms": 16.4,
+          "p99_ms": 37.7,
+          "max_ms": 39.2
+        },
+        "event": {
+          "count": 48,
+          "p50_ms": 14.5,
+          "p95_ms": 36.7,
+          "p99_ms": 38.1,
+          "max_ms": 38.1
+        },
+        "final_submit": {
+          "count": 200,
+          "p50_ms": 36.5,
+          "p95_ms": 76.2,
+          "p99_ms": 82.5,
+          "max_ms": 101.8
+        },
+        "heartbeat": {
+          "count": 2400,
+          "p50_ms": 25.9,
+          "p95_ms": 55.8,
+          "p99_ms": 80.0,
+          "max_ms": 189.1
+        },
+        "job_poll": {
+          "count": 189,
+          "p50_ms": 21.9,
+          "p95_ms": 53.2,
+          "p99_ms": 82.5,
+          "max_ms": 91.5
+        },
+        "join": {
+          "count": 200,
+          "p50_ms": 9.1,
+          "p95_ms": 21.6,
+          "p99_ms": 53.8,
+          "max_ms": 55.2
+        },
+        "login": {
+          "count": 200,
+          "p50_ms": 96.1,
+          "p95_ms": 126.0,
+          "p99_ms": 153.6,
+          "max_ms": 158.7
+        },
+        "paper": {
+          "count": 200,
+          "p50_ms": 21.2,
+          "p95_ms": 64.9,
+          "p99_ms": 79.4,
+          "max_ms": 82.3
+        },
+        "preflight": {
+          "count": 200,
+          "p50_ms": 9.6,
+          "p95_ms": 18.8,
+          "p99_ms": 45.5,
+          "max_ms": 48.2
+        },
+        "run_request": {
+          "count": 189,
+          "p50_ms": 23.8,
+          "p95_ms": 64.7,
+          "p99_ms": 79.0,
+          "max_ms": 92.5
+        },
+        "start_examination": {
+          "count": 1,
+          "p50_ms": 407.5,
+          "p95_ms": 407.5,
+          "p99_ms": 407.5,
+          "max_ms": 407.5
+        }
+      },
+      "errors": {},
+      "requests_total": 5920,
+      "resources": {
+        "server_cpu_percent_of_one_core": {
+          "mean": 57.2,
+          "max": 156.4
+        },
+        "server_rss_mb": {
+          "mean": 133.6,
+          "max": 255.9
+        },
+        "system_cpu_percent": {
+          "mean": 6.7,
+          "max": 19.1
+        },
+        "system_memory_percent": {
+          "mean": 87.4,
+          "max": 88.8
+        }
+      },
+      "preparation_seconds": 9.4,
+      "database_file_mb": 4.6,
+      "server_log": {
+        "database_is_locked": 0,
+        "tracebacks": 0,
+        "lines": 0
+      }
+    }
+  ]
+}

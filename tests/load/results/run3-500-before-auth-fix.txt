@@ -1,0 +1,14 @@
+Run 3, 2026-11-26: with the SQLite transaction queue, before the fix that stops authentication holding a transaction open (see docs/PERFORMANCE_REPORT.md).
+command: loadtest.py --students 500 --steady 60
+
+
+=== 500 students ===
+  requests 12510  errors 9077  {'worker:exception': 124, 'event:500': 1, 'run_request:500': 4, 'job_poll:500': 1, 'heartbeat:500': 15, 'autosave:500': 6, 'autosave:ReadTimeout': 408, 'heartbeat:ReadTimeout': 286, 'job_poll:ReadTimeout': 899, 'run_request:ReadTimeout': 475, 'event:ReadTimeout': 12, 'final_submit:ReadTimeout': 440, 'websocket:ConnectionClosedError': 3, 'job_poll:401': 6282, 'compile_turnaround:timeout': 60, 'final_submit:401': 60, 'final_readback:KeyError': 1}
+  server log: {'database_is_locked': 0, 'tracebacks': 1645, 'lines': 134701}
+  heartbeat            p50   3001.5 ms   p95  14190.6 ms   max  63477.3 ms
+  autosave             p50   3105.1 ms   p95  14594.2 ms   max  48369.7 ms
+  final_submit         p50     15.3 ms   p95     26.5 ms   max     31.8 ms
+  login                p50     98.2 ms   p95    130.6 ms   max    163.3 ms
+  compile_turnaround   p50   9745.1 ms   p95  20853.7 ms   max  26842.9 ms
+  autosave success 71.683%   submission success 0.000%   server CPU mean 12.8% of one core
+

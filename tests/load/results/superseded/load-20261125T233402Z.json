@@ -1,0 +1,185 @@
+{
+  "started_at": "2026-11-25T23:29:03.510573+00:00",
+  "machine": {
+    "platform": "win32",
+    "python": "3.13.5",
+    "cpu_logical": 20,
+    "cpu_physical": 12,
+    "memory_total_gb": 16.8,
+    "memory_available_gb_at_start": 2.1
+  },
+  "configuration": {
+    "server_processes": 1,
+    "database": "sqlite (temporary file)",
+    "redis": false,
+    "workers": "simulated",
+    "client_and_server_on_same_machine": true
+  },
+  "levels": [
+    {
+      "students": 500,
+      "steady_seconds": 60.0,
+      "ramp_seconds": 150.0,
+      "wall_seconds": 275.1,
+      "admitted_at_start": 500,
+      "entered_waiting_room": 500,
+      "failed_entry": 0,
+      "without_paper": 0,
+      "autosave": {
+        "attempts": 2144,
+        "acknowledged": 2144,
+        "success_rate": 1.0
+      },
+      "submission": {
+        "attempts": 500,
+        "confirmed": 405,
+        "success_rate": 0.81,
+        "server_sessions_submitted": 405,
+        "server_submission_files": 810
+      },
+      "compile": {
+        "jobs_completed": 530,
+        "jobs_failed": 0,
+        "worker_jobs_served": 698,
+        "simulated_workers": 4,
+        "simulated_service_ms": 300
+      },
+      "websocket": {
+        "connections": 3,
+        "messages": 1464,
+        "megabytes": 18.63,
+        "dropped_or_failed": 0
+      },
+      "latency_ms": {
+        "acknowledge": {
+          "count": 500,
+          "p50_ms": 6.2,
+          "p95_ms": 14.1,
+          "p99_ms": 20.3,
+          "max_ms": 50.1
+        },
+        "autosave": {
+          "count": 2144,
+          "p50_ms": 3996.3,
+          "p95_ms": 17597.5,
+          "p99_ms": 26481.3,
+          "max_ms": 51990.4
+        },
+        "compile_turnaround": {
+          "count": 530,
+          "p50_ms": 19542.7,
+          "p95_ms": 36785.8,
+          "p99_ms": 44724.0,
+          "max_ms": 54295.7
+        },
+        "enter_waiting_room": {
+          "count": 500,
+          "p50_ms": 7.5,
+          "p95_ms": 18.1,
+          "p99_ms": 28.9,
+          "max_ms": 60.5
+        },
+        "event": {
+          "count": 66,
+          "p50_ms": 3658.4,
+          "p95_ms": 18871.7,
+          "p99_ms": 38969.8,
+          "max_ms": 38969.8
+        },
+        "final_submit": {
+          "count": 500,
+          "p50_ms": 494.0,
+          "p95_ms": 6521.9,
+          "p99_ms": 10736.0,
+          "max_ms": 13364.2
+        },
+        "heartbeat": {
+          "count": 3110,
+          "p50_ms": 3821.8,
+          "p95_ms": 17434.3,
+          "p99_ms": 26738.7,
+          "max_ms": 50105.7
+        },
+        "job_poll": {
+          "count": 2530,
+          "p50_ms": 538.4,
+          "p95_ms": 10384.1,
+          "p99_ms": 20036.7,
+          "max_ms": 37833.1
+        },
+        "join": {
+          "count": 500,
+          "p50_ms": 9.1,
+          "p95_ms": 19.7,
+          "p99_ms": 43.5,
+          "max_ms": 57.8
+        },
+        "login": {
+          "count": 500,
+          "p50_ms": 98.3,
+          "p95_ms": 122.4,
+          "p99_ms": 133.0,
+          "max_ms": 152.8
+        },
+        "paper": {
+          "count": 500,
+          "p50_ms": 951.9,
+          "p95_ms": 13549.3,
+          "p99_ms": 19783.0,
+          "max_ms": 29812.2
+        },
+        "preflight": {
+          "count": 500,
+          "p50_ms": 9.4,
+          "p95_ms": 18.6,
+          "p99_ms": 28.0,
+          "max_ms": 73.6
+        },
+        "run_request": {
+          "count": 548,
+          "p50_ms": 3463.5,
+          "p95_ms": 17618.2,
+          "p99_ms": 26435.6,
+          "max_ms": 37717.2
+        },
+        "start_examination": {
+          "count": 1,
+          "p50_ms": 1304.8,
+          "p95_ms": 1304.8,
+          "p99_ms": 1304.8,
+          "max_ms": 1304.8
+        }
+      },
+      "errors": {
+        "run_request:409": 18,
+        "final_submit:409": 95
+      },
+      "requests_total": 11899,
+      "resources": {
+        "server_cpu_percent_of_one_core": {
+          "mean": 61.7,
+          "max": 175.8
+        },
+        "server_rss_mb": {
+          "mean": 151.8,
+          "max": 257.6
+        },
+        "system_cpu_percent": {
+          "mean": 7.8,
+          "max": 18.8
+        },
+        "system_memory_percent": {
+          "mean": 86.9,
+          "max": 88.4
+        }
+      },
+      "preparation_seconds": 19.6,
+      "database_file_mb": 10.0,
+      "server_log": {
+        "database_is_locked": 0,
+        "tracebacks": 0,
+        "lines": 0
+      }
+    }
+  ]
+}

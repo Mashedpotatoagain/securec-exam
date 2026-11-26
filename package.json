@@ -1,0 +1,21 @@
+{
+  "name": "securec-exam",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SecureC Exam: cross-platform secure C programming examination environment",
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "build:admin": "npm run build -w @securec/admin-web",
+    "build:desktop": "npm run build -w @securec/student-desktop"
+  }
+}

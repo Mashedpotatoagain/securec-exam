@@ -1,0 +1,131 @@
+{
+  "course": { "code": "CS101", "name": "Programming in C", "semester": "Demonstration" },
+  "examination": {
+    "name": "Practice Examination",
+    "duration_minutes": 90,
+    "compiler_standard": "c17",
+    "is_mock": true,
+    "policy_preset": "STANDARD"
+  },
+  "questions": [
+    {
+      "title": "Grade from marks",
+      "topic": "Conditional statements",
+      "marks": 10,
+      "body": "Read an integer mark between 0 and 100 and print the corresponding grade.\n\n90 to 100: A\n75 to 89: B\n60 to 74: C\n40 to 59: D\nbelow 40: F\n\nIf the mark is outside 0 to 100, print INVALID.",
+      "input_format": "A single integer m.",
+      "output_format": "One line containing A, B, C, D, F or INVALID.",
+      "constraints_text": "-1000 <= m <= 1000",
+      "starter_code": "#include <stdio.h>\n\nint main(void) {\n    int m;\n    scanf(\"%d\", &m);\n\n    return 0;\n}\n",
+      "solution_file": "q1_grade.c",
+      "samples": [
+        { "stdin": "92\n", "expected_stdout": "A\n", "explanation": "92 lies in 90 to 100." },
+        { "stdin": "39\n", "expected_stdout": "F\n", "explanation": "" }
+      ],
+      "hidden": [
+        { "stdin": "100\n", "expected_stdout": "A\n" },
+        { "stdin": "90\n", "expected_stdout": "A\n" },
+        { "stdin": "89\n", "expected_stdout": "B\n" },
+        { "stdin": "75\n", "expected_stdout": "B\n" },
+        { "stdin": "60\n", "expected_stdout": "C\n" },
+        { "stdin": "40\n", "expected_stdout": "D\n" },
+        { "stdin": "0\n", "expected_stdout": "F\n" },
+        { "stdin": "101\n", "expected_stdout": "INVALID\n" },
+        { "stdin": "-1\n", "expected_stdout": "INVALID\n" }
+      ]
+    },
+    {
+      "title": "Sum of digits",
+      "topic": "Loops",
+      "marks": 10,
+      "body": "Read a non-negative integer n and print the sum of its decimal digits.",
+      "input_format": "A single integer n.",
+      "output_format": "One line containing the digit sum.",
+      "constraints_text": "0 <= n <= 2000000000",
+      "starter_code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n\n    return 0;\n}\n",
+      "solution_file": "q2_digit_sum.c",
+      "samples": [
+        { "stdin": "1234\n", "expected_stdout": "10\n", "explanation": "1 + 2 + 3 + 4 = 10" },
+        { "stdin": "0\n", "expected_stdout": "0\n", "explanation": "" }
+      ],
+      "hidden": [
+        { "stdin": "9\n", "expected_stdout": "9\n" },
+        { "stdin": "1000000000\n", "expected_stdout": "1\n" },
+        { "stdin": "1999999999\n", "expected_stdout": "82\n" },
+        { "stdin": "2000000000\n", "expected_stdout": "2\n" },
+        { "stdin": "909090\n", "expected_stdout": "27\n" }
+      ]
+    },
+    {
+      "title": "Second largest element",
+      "topic": "Arrays",
+      "marks": 15,
+      "body": "Read n integers and print the second largest distinct value among them. If every element has the same value, print NONE.",
+      "input_format": "The first line contains n. The second line contains n integers separated by spaces.",
+      "output_format": "One line containing the second largest distinct value, or NONE.",
+      "constraints_text": "1 <= n <= 1000\n-1000000 <= each element <= 1000000",
+      "starter_code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    int a[1000];\n    scanf(\"%d\", &n);\n\n    return 0;\n}\n",
+      "solution_file": "q3_second_largest.c",
+      "samples": [
+        { "stdin": "5\n3 9 4 9 1\n", "expected_stdout": "4\n", "explanation": "The largest value is 9; the next distinct value is 4." },
+        { "stdin": "3\n7 7 7\n", "expected_stdout": "NONE\n", "explanation": "" }
+      ],
+      "hidden": [
+        { "stdin": "1\n5\n", "expected_stdout": "NONE\n" },
+        { "stdin": "2\n1 2\n", "expected_stdout": "1\n" },
+        { "stdin": "2\n2 1\n", "expected_stdout": "1\n" },
+        { "stdin": "4\n-5 -2 -9 -2\n", "expected_stdout": "-5\n" },
+        { "stdin": "6\n1000000 -1000000 0 1000000 999999 5\n", "expected_stdout": "999999\n" },
+        { "stdin": "5\n10 9 8 7 6\n", "expected_stdout": "9\n" }
+      ]
+    },
+    {
+      "title": "Count primes with a function",
+      "topic": "Functions",
+      "marks": 15,
+      "body": "Write a function int is_prime(int n) that returns 1 when n is prime and 0 otherwise. Use it to count the prime numbers in the inclusive range a to b.",
+      "input_format": "Two integers a and b on one line.",
+      "output_format": "One line containing the number of primes p with a <= p <= b.",
+      "constraints_text": "0 <= a <= b <= 100000",
+      "starter_code": "#include <stdio.h>\n\nint is_prime(int n) {\n    /* return 1 if n is prime, otherwise 0 */\n    return 0;\n}\n\nint main(void) {\n    int a, b;\n    scanf(\"%d %d\", &a, &b);\n\n    return 0;\n}\n",
+      "solution_file": "q4_count_primes.c",
+      "samples": [
+        { "stdin": "1 10\n", "expected_stdout": "4\n", "explanation": "2, 3, 5 and 7." },
+        { "stdin": "14 16\n", "expected_stdout": "0\n", "explanation": "" }
+      ],
+      "hidden": [
+        { "stdin": "0 1\n", "expected_stdout": "0\n" },
+        { "stdin": "2 2\n", "expected_stdout": "1\n" },
+        { "stdin": "0 100\n", "expected_stdout": "25\n" },
+        { "stdin": "97 97\n", "expected_stdout": "1\n" },
+        { "stdin": "0 100000\n", "expected_stdout": "9592\n" },
+        { "stdin": "99990 100000\n", "expected_stdout": "1\n" }
+      ]
+    },
+    {
+      "title": "Palindrome check",
+      "topic": "Strings",
+      "marks": 15,
+      "body": "Read one line of text. Ignoring letter case and every character that is not a letter or a digit, decide whether the line reads the same forwards and backwards.\n\nPrint YES if it does and NO otherwise. A line with no letters or digits is a palindrome.",
+      "input_format": "One line of at most 200 characters.",
+      "output_format": "One line containing YES or NO.",
+      "constraints_text": "The line contains printable ASCII characters only.",
+      "starter_code": "#include <stdio.h>\n#include <string.h>\n#include <ctype.h>\n\nint main(void) {\n    char line[256];\n    if (!fgets(line, sizeof line, stdin)) {\n        line[0] = '\\0';\n    }\n\n    return 0;\n}\n",
+      "solution_file": "q5_palindrome.c",
+      "samples": [
+        { "stdin": "A man, a plan, a canal: Panama\n", "expected_stdout": "YES\n", "explanation": "Letters only, ignoring case: amanaplanacanalpanama" },
+        { "stdin": "Hello\n", "expected_stdout": "NO\n", "explanation": "" }
+      ],
+      "hidden": [
+        { "stdin": "\n", "expected_stdout": "YES\n" },
+        { "stdin": "x\n", "expected_stdout": "YES\n" },
+        { "stdin": "ab\n", "expected_stdout": "NO\n" },
+        { "stdin": "Was it a car or a cat I saw?\n", "expected_stdout": "YES\n" },
+        { "stdin": "12321\n", "expected_stdout": "YES\n" },
+        { "stdin": "1231\n", "expected_stdout": "NO\n" },
+        { "stdin": "!!! ... ???\n", "expected_stdout": "YES\n" },
+        { "stdin": "No lemon, no melon\n", "expected_stdout": "YES\n" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+SecureC Exam
+
+Copyright (c) 2026 the SecureC Exam project owner. All rights reserved.
+
+NO LICENCE HAS BEEN CHOSEN FOR THIS PROJECT YET.
+
+Until the project owner replaces this file with a licence, no permission is
+granted to use, copy, modify or distribute this software, beyond what the
+owner arranges directly. Choosing a licence is the owner's decision; it was
+deliberately not made on their behalf.
+
+Things to settle when choosing one:
+
+  - whether the institution, a department or an individual owns the copyright;
+  - whether other institutions may run or adapt the system;
+  - compatibility with the licences of the dependencies. The Python and
+    JavaScript packages listed in services/*/requirements*.txt and in
+    package-lock.json are distributed under their own licences (mostly MIT,
+    BSD and Apache-2.0). Electron bundles Chromium and other components whose
+    notices must accompany any distributed installer. The `isolate` sandbox
+    used by the execution worker is licensed under the GNU GPL v2 or later; the
+    worker runs it as a separate program.
+
+This file is not legal advice.

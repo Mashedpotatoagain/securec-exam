@@ -1,0 +1,34 @@
+Run 2, 2026-11-25: after moving credential hashing out of database transactions, before the SQLite transaction queue.
+command: loadtest.py --students 50,100,200 --steady 60   (arrival window then: 10 s for every level)
+
+
+=== 50 students ===
+  requests 1490  errors 0  
+  server log: {'database_is_locked': 0, 'tracebacks': 0, 'lines': 0}
+  heartbeat            p50     23.7 ms   p95     70.0 ms   max    232.1 ms
+  autosave             p50     16.3 ms   p95     53.7 ms   max    114.1 ms
+  final_submit         p50     30.1 ms   p95     68.6 ms   max     75.2 ms
+  login                p50    107.7 ms   p95    162.3 ms   max    270.9 ms
+  compile_turnaround   p50    749.5 ms   p95    813.6 ms   max    839.8 ms
+  autosave success 100.000%   submission success 100.000%   server CPU mean 32.9% of one core
+
+=== 100 students ===
+  requests 2971  errors 0  
+  server log: {'database_is_locked': 0, 'tracebacks': 0, 'lines': 0}
+  heartbeat            p50     22.9 ms   p95    112.7 ms   max    783.9 ms
+  autosave             p50     14.6 ms   p95     78.4 ms   max    686.6 ms
+  final_submit         p50     35.7 ms   p95     97.2 ms   max    218.3 ms
+  login                p50    125.1 ms   p95    476.8 ms   max   1303.2 ms
+  compile_turnaround   p50    747.7 ms   p95    897.0 ms   max   1576.2 ms
+  autosave success 100.000%   submission success 100.000%   server CPU mean 55.2% of one core
+
+=== 200 students ===
+  requests 3011  errors 126  {'preflight:500': 5, 'worker:exception': 12, 'login:500': 32, 'acknowledge:ReadError': 1, 'enter_waiting_room:500': 5, 'join:500': 5, 'acknowledge:500': 1, 'join:ReadTimeout': 1, 'preflight:ReadTimeout': 1, 'login:ReadTimeout': 51, 'acknowledge:ReadTimeout': 4, 'enter_waiting_room:ReadTimeout': 3, 'enter_waiting_room:409': 5}
+  server log: {'database_is_locked': 248, 'tracebacks': 296, 'lines': 15467}
+  heartbeat            p50     20.8 ms   p95     84.7 ms   max    811.2 ms
+  autosave             p50     12.9 ms   p95     68.9 ms   max    677.7 ms
+  final_submit         p50     28.6 ms   p95     64.4 ms   max     96.0 ms
+  login                p50    299.3 ms   p95  59143.2 ms   max  59311.0 ms
+  compile_turnaround   p50    745.2 ms   p95    836.1 ms   max    933.8 ms
+  autosave success 100.000%   submission success 100.000%   server CPU mean 37.5% of one core
+

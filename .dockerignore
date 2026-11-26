@@ -1,0 +1,43 @@
+# Keeps image builds small and free of local state and secrets.
+# The build context of every Dockerfile in infrastructure/docker is the repository root.
+#
+# STATUS: written but not used during development (no image was built).
+
+# Dependencies and build output are produced inside the images
+**/node_modules
+**/dist
+**/dist-e2e
+**/dist-electron
+**/release
+**/__pycache__
+**/*.pyc
+.venv
+.tools
+
+# Local runtime data and test output
+**/.data
+**/*.sqlite3
+**/*.sqlite3-wal
+**/*.sqlite3-shm
+**/.pytest_cache
+**/.ruff_cache
+**/test-results
+**/playwright-report
+
+# Secrets and installation-specific files must never enter an image layer
+.env
+.env.*
+!.env.example
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.p12
+infrastructure/nginx/certs
+infrastructure/deployment/worker-ca
+apps/student-desktop/provisioning/securec.config.json
+
+# Not needed by any image
+.git
+.github
+docs
+tests

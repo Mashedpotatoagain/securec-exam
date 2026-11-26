@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      Content Security Policy. No inline scripts or styles and no third-party
+      origins. The placeholder at the end of connect-src is replaced at build
+      time with the API origin, over HTTP and WebSocket (see src/lib/csp.ts);
+      it is removed when the API shares this origin. Only the development
+      server adds 'unsafe-inline', for hot module replacement.
+
+      frame-ancestors cannot be set from a meta element: the web server that
+      hosts this page must send it, or X-Frame-Options, as a response header.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' __API_CONNECT_SRC__; manifest-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>SecureC Exam portal</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This portal needs JavaScript to run.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
