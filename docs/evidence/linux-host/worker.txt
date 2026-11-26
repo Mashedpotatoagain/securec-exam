@@ -1,0 +1,45 @@
+# suite: worker
+# host: iiitg-HP-Z840-Workstation  os: Ubuntu 24.04.5 LTS  kernel: 7.0.0-38-generic
+# python: Python 3.12.3  gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# directory: src/services/execution-worker
+# command: /home/iiitg/securec/venv/bin/python -m pytest -p no:cacheprovider -rs
+# began: 2026-11-26T15:13:14Z
+
+............................................................ssssssssssss [ 36%]
+ssssssssssssssssssssssssssssssssssss.................................... [ 72%]
+.......................................................                  [100%]
+=========================== short test summary info ============================
+SKIPPED [2] tests/test_host_programs.py:79: the ziglang package is not installed; it is the compiler here that carries the Linux headers
+SKIPPED [1] tests/test_isolate_host.py:284: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:307: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:322: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:329: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:340: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:356: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [9] tests/test_isolate_host.py:377: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:390: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:398: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:406: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:413: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:420: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:428: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:438: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:444: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:460: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:469: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:483: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:491: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:504: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:545: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:592: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:623: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:636: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:661: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:685: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:716: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:749: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [8] tests/test_isolate_host.py:806: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:824: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+SKIPPED [1] tests/test_isolate_host.py:866: isolate is not installed at /usr/local/bin/isolate (SECUREC_ISOLATE_PATH); install it with scripts/sandbox/setup-worker-host.sh
+151 passed, 48 skipped in 11.88s
+# ended: 2026-11-26T15:13:26Z  exit: 0

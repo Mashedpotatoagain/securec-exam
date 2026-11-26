@@ -485,7 +485,9 @@ describe('API client', () => {
     const api = client((url, init) => {
       if (url.endsWith('/auth/refresh')) {
         refreshes += 1;
-        expect(JSON.parse(String(init.body))).toEqual({ refresh_token: 'refresh-1' });
+        const sent = JSON.parse(String(init.body)) as { refresh_token: string; retry_key: string };
+        expect(sent.refresh_token).toBe('refresh-1');
+        expect(sent.retry_key).toMatch(/^[0-9a-f]{48}$/);
         return json(200, { data: { ...TOKENS, access_token: 'access-2', refresh_token: 'refresh-2' } });
       }
       const auth = (init.headers as Record<string, string>).Authorization;
@@ -525,6 +527,38 @@ describe('API client', () => {
     await expect(offline.get('/a')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
     expect(offline.accessToken).toBe('access-1'); // still signed in; the examination continues when the network returns
     expect(signedOut).toHaveBeenCalledOnce();
+  });
+
+  it('repeats a renewal whose answer was lost with the same key, and uses a new key for the next renewal', async () => {
+    // The server replaces the refresh token on the first attempt, but the answer never arrives.
+    // The client still holds the old token; the key is what lets the server tell this repeat from a copied token.
+    const renewals: { refresh_token: string; retry_key: string }[] = [];
+    let expired = 'access-1';
+    const api = client((url, init) => {
+      if (url.endsWith('/auth/refresh')) {
+        renewals.push(JSON.parse(String(init.body)) as { refresh_token: string; retry_key: string });
+        if (renewals.length === 1) throw new TypeError('connection lost before the answer arrived');
+        const n = renewals.length;
+        return json(200, { data: { ...TOKENS, access_token: `access-${n}`, refresh_token: `refresh-${n}` } });
+      }
+      const auth = (init.headers as Record<string, string>).Authorization;
+      return auth === `Bearer ${expired}`
+        ? json(401, { error: { code: 'TOKEN_EXPIRED', message: 'expired', details: null, request_id: null } })
+        : json(200, { data: 'ok' });
+    });
+    api.setTokens(TOKENS);
+    await expect(api.get('/a')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    expect((await api.get('/a')).data).toBe('ok'); // the next request renews again, and this time it is answered
+    expect(renewals).toHaveLength(2);
+    expect(renewals[1]).toEqual(renewals[0]); // the same token and the same key
+    expect(api.refreshToken).toBe('refresh-2');
+
+    // A quarter of an hour later: another renewal, another key.
+    expired = 'access-2';
+    expect((await api.get('/a')).data).toBe('ok');
+    expect(renewals).toHaveLength(3);
+    expect(renewals[2]?.refresh_token).toBe('refresh-2');
+    expect(renewals[2]?.retry_key).not.toBe(renewals[0]?.retry_key);
   });
 });
 

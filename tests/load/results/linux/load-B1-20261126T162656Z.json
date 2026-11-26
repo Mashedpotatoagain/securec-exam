@@ -1,0 +1,239 @@
+{
+  "label": "B1",
+  "started_at": "2026-11-26T16:23:34.885723+00:00",
+  "machine": {
+    "platform": "linux",
+    "python": "3.12.3",
+    "cpu_logical": 20,
+    "cpu_physical": 10,
+    "memory_total_gb": 16.7,
+    "memory_available_gb_at_start": 14.7
+  },
+  "configuration": {
+    "layout": "production",
+    "server_processes": {
+      "api": 1,
+      "scheduler": 1,
+      "worker_listener": 1
+    },
+    "database": "postgresql",
+    "redis": true,
+    "workers": "simulated",
+    "client_and_server_on_same_machine": true
+  },
+  "levels": [
+    {
+      "students": 200,
+      "steady_seconds": 120.0,
+      "ramp_seconds": 10.0,
+      "submit_window_seconds": 10.0,
+      "wall_seconds": 183.1,
+      "admitted_at_start": 200,
+      "entered_waiting_room": 200,
+      "failed_entry": 0,
+      "without_paper": 0,
+      "autosave": {
+        "attempts": 2024,
+        "acknowledged": 2024,
+        "success_rate": 1.0
+      },
+      "submission": {
+        "attempts": 200,
+        "confirmed": 200,
+        "success_rate": 1.0,
+        "server_sessions_submitted": 200,
+        "server_submission_files": 400
+      },
+      "compile": {
+        "jobs_completed": 389,
+        "jobs_failed": 0,
+        "worker_jobs_served": 789,
+        "simulated_workers": 8,
+        "simulated_service_ms": 300,
+        "simulated_worker_utilisation": 0.247
+      },
+      "websocket": {
+        "connections": 5,
+        "messages": 1290,
+        "megabytes": 19.79,
+        "dropped_or_failed": 0
+      },
+      "dashboard": {
+        "submissions_confirmed": 200,
+        "seen_finished_on_a_dashboard": 200,
+        "note": ""
+      },
+      "requests_retried_on_another_process": 0,
+      "interruption": null,
+      "integrity": {
+        "checked": true,
+        "unauthorised_duplicate_sessions": 0,
+        "duplicate_finalised_submissions": 0,
+        "confirmed_submissions_missing": 0,
+        "receipts_that_differ": 0,
+        "acknowledged_latest_revisions_checked": 400,
+        "acknowledged_revisions_lost": 0,
+        "submitted_files_that_differ": 0,
+        "revisions_held": 2053,
+        "sessions_with_a_submission": 200,
+        "interactive_job_queue_delay_ms": {
+          "jobs": 389,
+          "p50_ms": 99.9,
+          "p95_ms": 292.5,
+          "max_ms": 1429.1
+        }
+      },
+      "latency_ms": {
+        "acknowledge": {
+          "count": 200,
+          "p50_ms": 2504.6,
+          "p95_ms": 3757.6,
+          "p99_ms": 4017.7,
+          "max_ms": 4391.7
+        },
+        "autosave": {
+          "count": 2024,
+          "p50_ms": 5179.9,
+          "p95_ms": 5923.6,
+          "p99_ms": 6304.3,
+          "max_ms": 11526.1
+        },
+        "compile_turnaround": {
+          "count": 389,
+          "p50_ms": 11662.6,
+          "p95_ms": 12810.0,
+          "p99_ms": 13853.7,
+          "max_ms": 16030.0
+        },
+        "dashboard_shows_submission": {
+          "count": 200,
+          "p50_ms": 920.1,
+          "p95_ms": 1872.1,
+          "p99_ms": 2425.4,
+          "max_ms": 2439.0
+        },
+        "enter_waiting_room": {
+          "count": 200,
+          "p50_ms": 2048.9,
+          "p95_ms": 4089.0,
+          "p99_ms": 4537.3,
+          "max_ms": 4615.5
+        },
+        "event": {
+          "count": 62,
+          "p50_ms": 5086.5,
+          "p95_ms": 5850.6,
+          "p99_ms": 6121.7,
+          "max_ms": 6121.7
+        },
+        "final_submit": {
+          "count": 200,
+          "p50_ms": 3382.9,
+          "p95_ms": 6985.9,
+          "p99_ms": 8911.0,
+          "max_ms": 10647.8
+        },
+        "heartbeat": {
+          "count": 2840,
+          "p50_ms": 5117.4,
+          "p95_ms": 5793.9,
+          "p99_ms": 6093.8,
+          "max_ms": 7119.5
+        },
+        "job_poll": {
+          "count": 391,
+          "p50_ms": 5142.8,
+          "p95_ms": 5879.4,
+          "p99_ms": 8148.5,
+          "max_ms": 9931.0
+        },
+        "join": {
+          "count": 200,
+          "p50_ms": 3177.8,
+          "p95_ms": 4092.5,
+          "p99_ms": 4517.8,
+          "max_ms": 4580.7
+        },
+        "login": {
+          "count": 200,
+          "p50_ms": 1394.1,
+          "p95_ms": 2465.2,
+          "p99_ms": 2881.6,
+          "max_ms": 2894.8
+        },
+        "paper": {
+          "count": 200,
+          "p50_ms": 2390.6,
+          "p95_ms": 3593.8,
+          "p99_ms": 3932.0,
+          "max_ms": 4315.2
+        },
+        "preflight": {
+          "count": 200,
+          "p50_ms": 3118.2,
+          "p95_ms": 4137.9,
+          "p99_ms": 4870.8,
+          "max_ms": 5088.3
+        },
+        "run_request": {
+          "count": 389,
+          "p50_ms": 5767.2,
+          "p95_ms": 6532.0,
+          "p99_ms": 8425.5,
+          "max_ms": 11719.7
+        },
+        "start_examination": {
+          "count": 1,
+          "p50_ms": 1746.5,
+          "p95_ms": 1746.5,
+          "p99_ms": 1746.5,
+          "max_ms": 1746.5
+        }
+      },
+      "errors": {},
+      "requests_total": 7107,
+      "resources": {
+        "server_cpu_percent_of_one_core": {
+          "mean": 172.1,
+          "max": 739.7
+        },
+        "server_rss_mb": {
+          "mean": 384.6,
+          "max": 618.4
+        },
+        "system_cpu_percent": {
+          "mean": 12.0,
+          "max": 41.2
+        },
+        "system_memory_percent": {
+          "mean": 14.0,
+          "max": 16.5
+        },
+        "database_cpu_percent_of_one_core": {
+          "mean": 27.8,
+          "max": 49.7
+        },
+        "database_connections": {
+          "mean": 30.0,
+          "max": 36
+        },
+        "database_active_queries": {
+          "mean": 1.3,
+          "max": 7
+        },
+        "database_lock_waits": {
+          "mean": 0.1,
+          "max": 1
+        }
+      },
+      "preparation_seconds": 12.3,
+      "server_log": {
+        "database_is_locked": 0,
+        "deadlocks": 0,
+        "database_unavailable": 0,
+        "tracebacks": 0,
+        "lines": 2
+      }
+    }
+  ]
+}

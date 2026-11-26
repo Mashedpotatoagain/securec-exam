@@ -1,0 +1,7 @@
+CAUGHT a locked row is read again after the wait (populate_existing)   [1 failed, 42 deselected in 11.29s]
+CAUGHT row locks do not block inserts that refer to the row (FOR NO KEY UPDATE)   [1 failed, 1 passed, 42 deselected, 1 error in 20.87s]
+CAUGHT a student's joins queue on the registration row   [1 failed, 42 deselected, 1 error in 9.85s]
+CAUGHT a compile takes the session lock, like a save   [1 failed, 42 deselected, 1 error in 8.88s]
+
+4/4 mutations caught
+# exit: 0

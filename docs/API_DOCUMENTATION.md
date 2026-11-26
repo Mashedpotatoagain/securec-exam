@@ -40,7 +40,7 @@ endpoints and `/health`.
 | `POST /auth/login` | Email and password, for staff accounts |
 | `POST /auth/student/credential-login` | Roll number or email, plus an examination credential issued by the instructor |
 | `GET /auth/oidc/start`, `POST /auth/oidc/exchange` | Institutional sign-in (see below) |
-| `POST /auth/refresh` | Exchange the refresh token for a new pair |
+| `POST /auth/refresh` | Exchange the refresh token for a new pair. Send `retry_key` (16 to 128 characters, chosen at random for each renewal) with it, and send the same request again if no answer arrives: the server may have replaced the token although its answer was lost, and the key is how it recognises the repeat (for ten minutes, `SECUREC_REFRESH_RETRY_WINDOW_SECONDS`, and only while the replacement is unused). A replaced token presented without that key, or with another, is treated as copied: `401 REFRESH_REUSED`, and every token of the session is revoked |
 | `POST /auth/logout` | Revoke the refresh token and every token descended from it |
 | `GET /auth/me` | The signed-in user |
 | `POST /auth/change-password` | Change own password; revokes other sessions |

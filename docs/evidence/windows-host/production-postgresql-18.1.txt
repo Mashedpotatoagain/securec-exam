@@ -1,0 +1,19 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0
+rootdir: D:\Moawapang\CODE\tests\production
+plugins: anyio-4.16.0, platformdirs-4.14.8
+collected 55 items
+
+tests\production\test_concurrency.py ................................... [ 63%]
+..........                                                               [ 81%]
+tests\production\test_recovery.py .....                                  [ 90%]
+tests\production\test_redis.py sssss                                     [100%]
+
+=========================== short test summary info ===========================
+SKIPPED [1] tests\production\test_redis.py:95: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+SKIPPED [1] tests\production\test_redis.py:114: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+SKIPPED [1] tests\production\test_redis.py:142: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+SKIPPED [1] tests\production\test_redis.py:154: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+SKIPPED [1] tests\production\test_redis.py:196: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+================== 50 passed, 5 skipped in 283.03s (0:04:43) ==================
+# exit: 0

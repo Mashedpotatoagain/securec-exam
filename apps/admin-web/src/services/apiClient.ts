@@ -88,6 +88,13 @@ export function buildQuery(query: Query | undefined): string {
   return text ? `?${text}` : '';
 }
 
+/** A random key for one renewal of the tokens. */
+function newRetryKey(): string {
+  const bytes = new Uint8Array(24);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly tokens: TokenStore;
@@ -95,6 +102,12 @@ export class ApiClient {
   private readonly onSignedOut?: (reason: ApiError) => void;
   private readonly onRefreshed?: (bundle: TokenBundle) => void;
   private refreshing: Promise<TokenBundle> | null = null;
+  /**
+   * The key of the renewal in progress, kept until that renewal is answered. If the answer is
+   * lost on the way the server has already replaced the refresh token; the key tells it that the
+   * repeat comes from this client and is not a copied token, which would end the session.
+   */
+  private renewal: { token: string; key: string } | null = null;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
@@ -188,10 +201,12 @@ export class ApiClient {
       throw error;
     }
     try {
-      const response = await this.fetchOnce('POST', '/auth/refresh', { body: { refresh_token: refreshToken } }, null);
+      if (this.renewal?.token !== refreshToken) this.renewal = { token: refreshToken, key: newRetryKey() };
+      const response = await this.fetchOnce('POST', '/auth/refresh', { body: { refresh_token: refreshToken, retry_key: this.renewal.key } }, null);
       const payload = await readJson(response);
       if (!response.ok) throw toApiError(response, payload);
       const bundle = (payload as { data: TokenBundle }).data;
+      this.renewal = null;
       this.tokens.set(bundle);
       this.onRefreshed?.(bundle);
       return bundle;

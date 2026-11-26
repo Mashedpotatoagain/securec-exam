@@ -38,9 +38,25 @@ export interface RequestOptions {
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** A random key for one renewal of the tokens. */
+function newRetryKey(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export class ApiClient {
   private tokens: TokenBundle | null = null;
   private refreshing: Promise<void> | null = null;
+  /**
+   * The key of the renewal in progress, kept until that renewal is answered.
+   *
+   * If the answer is lost on the way, the server has already replaced the refresh token and this
+   * client still holds the old one. Sending the old one again would look like a copied token and
+   * end the session, in the middle of an examination. The key tells the server that the repeat
+   * comes from the client that made the first attempt.
+   */
+  private renewal: { token: string; key: string } | null = null;
   private readonly tokenListeners = new Set<(token: string | null) => void>();
   onSignedOut: (() => void) | null = null;
 
@@ -62,6 +78,7 @@ export class ApiClient {
   }
 
   setTokens(tokens: TokenBundle | null): void {
+    if (tokens?.refresh_token !== this.renewal?.token) this.renewal = null;
     this.tokens = tokens;
     for (const listener of this.tokenListeners) listener(tokens?.access_token ?? null);
   }
@@ -101,8 +118,11 @@ export class ApiClient {
     if (this.refreshing) return this.refreshing;
     const current = this.tokens;
     if (!current) return Promise.reject(new ApiError(401, 'UNAUTHENTICATED', 'Not signed in'));
-    this.refreshing = this.send<TokenBundle>('POST', '/auth/refresh', { refresh_token: current.refresh_token }, false)
+    if (this.renewal?.token !== current.refresh_token) this.renewal = { token: current.refresh_token, key: newRetryKey() };
+    const renewal = this.renewal;
+    this.refreshing = this.send<TokenBundle>('POST', '/auth/refresh', { refresh_token: renewal.token, retry_key: renewal.key }, false)
       .then((result) => {
+        this.renewal = null;
         this.setTokens(result.data);
       })
       .catch((error: unknown) => {

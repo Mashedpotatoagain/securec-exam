@@ -82,6 +82,79 @@ def test_refresh_rotates_and_reuse_revokes_the_family(world: World) -> None:
     assert after.status_code == 401
 
 
+# ----- a renewal whose answer was lost ----------------------------------------------
+#
+# The client renews its tokens every quarter of an hour. If the answer is lost on the
+# way, the client still holds the old token and sends the renewal again. Without the
+# retry key that looked like a copied token, and the student was signed out in the
+# middle of an examination.
+
+
+def _renew(world: World, token: str, key: str | None = None):
+    body = {"refresh_token": token} if key is None else {"refresh_token": token, "retry_key": key}
+    return world.client.post(f"{API}/auth/refresh", json=body)
+
+
+def test_a_renewal_whose_answer_was_lost_can_be_repeated_by_the_same_client(world: World) -> None:
+    actor = world.login("instructor@college.edu")
+    key = "k" * 32
+    lost = _renew(world, actor.refresh_token, key)  # happened on the server; the client never saw this answer
+    assert lost.status_code == 200
+    again = _renew(world, actor.refresh_token, key)
+    assert again.status_code == 200
+    received = again.json()["data"]
+    assert received["refresh_token"] != lost.json()["data"]["refresh_token"]
+    assert world.client.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {received['access_token']}"}).status_code == 200
+    # And again, if that answer was lost too.
+    third = _renew(world, actor.refresh_token, key)
+    assert third.status_code == 200
+    # The session carries on from the pair that did arrive.
+    onward = _renew(world, third.json()["data"]["refresh_token"], "n" * 32)
+    assert onward.status_code == 200
+
+    # The pairs that never arrived were withdrawn: using one is still detected as a copied
+    # token, and ends the whole session.
+    stray = _renew(world, lost.json()["data"]["refresh_token"])
+    assert stray.status_code == 401 and stray.json()["error"]["code"] == "REFRESH_REUSED"
+    assert _renew(world, onward.json()["data"]["refresh_token"]).status_code == 401
+
+
+def test_a_renewed_token_presented_again_is_still_a_copied_token_unless_it_is_that_repeat(world: World, monkeypatch) -> None:
+    def reused(response) -> bool:
+        return response.status_code == 401 and response.json()["error"]["code"] == "REFRESH_REUSED"
+
+    # Another key: somebody else has the token.
+    actor = world.login("instructor@college.edu")
+    assert _renew(world, actor.refresh_token, "a" * 32).status_code == 200
+    assert reused(_renew(world, actor.refresh_token, "b" * 32))
+
+    # No key on the repeat, or none on the first attempt.
+    actor = world.login("instructor@college.edu")
+    assert _renew(world, actor.refresh_token, "a" * 32).status_code == 200
+    assert reused(_renew(world, actor.refresh_token))
+    actor = world.login("instructor@college.edu")
+    assert _renew(world, actor.refresh_token).status_code == 200
+    assert reused(_renew(world, actor.refresh_token, "a" * 32))
+
+    # The replacement was used: the first answer did arrive, so this is not a repeat.
+    actor = world.login("instructor@college.edu")
+    first = _renew(world, actor.refresh_token, "a" * 32)
+    assert _renew(world, first.json()["data"]["refresh_token"], "c" * 32).status_code == 200
+    assert reused(_renew(world, actor.refresh_token, "a" * 32))
+
+    # Too late.
+    actor = world.login("instructor@college.edu")
+    assert _renew(world, actor.refresh_token, "a" * 32).status_code == 200
+    monkeypatch.setattr(get_settings(), "refresh_retry_window_seconds", 0)
+    assert reused(_renew(world, actor.refresh_token, "a" * 32))
+
+
+def test_a_retry_key_that_is_too_short_is_refused(world: World) -> None:
+    actor = world.login("instructor@college.edu")
+    assert _renew(world, actor.refresh_token, "short").status_code == 422
+    assert _renew(world, actor.refresh_token).status_code == 200  # and nothing was consumed by the refusal
+
+
 def test_logout_revokes_the_refresh_token(world: World) -> None:
     actor = world.login("instructor@college.edu")
     assert world.client.post(f"{API}/auth/logout", json={"refresh_token": actor.refresh_token}).status_code == 200

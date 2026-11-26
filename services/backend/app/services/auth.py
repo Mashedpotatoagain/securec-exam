@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import hmac
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError, forbidden, unauthorized
-from app.core.util import as_utc, iso, normalise_code, utcnow
+from app.core.util import as_utc, iso, normalise_code, sha256_hex, utcnow
 from app.db import locked
 from app.enums import ExamStatus, Role
 from app.models import (
@@ -226,11 +227,43 @@ def login_credential(
     return _public(tokens)
 
 
-def refresh(db: Session, refresh_token: str) -> dict[str, Any]:
+def _undelivered_replacement(
+    db: Session, record: RefreshToken, key_hash: str | None, now: datetime
+) -> RefreshToken | None:
+    """The replacement of an already renewed token, if this request repeats that same renewal.
+
+    A client whose renewal was not answered (the connection dropped, or the
+    server was too slow for the client's time-out) cannot know whether it
+    happened, and sends it again: the same token, the same retry key. That is
+    not a copied token, and treating it as one signed a student out in the
+    middle of an examination because of a network fault.
+
+    It counts as a repeat only if it carries the key of the first attempt,
+    arrives within the retry window, and the replacement issued the first time
+    has not been used. Anything else is what it was before: a renewed token
+    presented again.
+    """
+    window = get_settings().refresh_retry_window_seconds
+    if window <= 0 or not key_hash or not record.rotation_key_hash or record.replaced_by_id is None:
+        return None
+    if not hmac.compare_digest(key_hash, record.rotation_key_hash):
+        return None
+    if (now - as_utc(record.revoked_at)).total_seconds() > window:
+        return None
+    # Under its row lock: a renewal that is using the replacement at this moment must be seen.
+    replacement = db.scalar(locked(select(RefreshToken).where(RefreshToken.id == record.replaced_by_id)))
+    if replacement is None or replacement.revoked_at is not None:
+        return None
+    return replacement
+
+
+def refresh(db: Session, refresh_token: str, retry_key: str | None = None) -> dict[str, Any]:
     """Rotate a refresh token.
 
     Presenting a token that has already been rotated means it was copied; the
-    whole token family is revoked and the caller must sign in again.
+    whole token family is revoked and the caller must sign in again. The one
+    exception is the client's own repeat of a renewal it got no answer to
+    (see :func:`_undelivered_replacement`).
     """
     record = db.scalar(
         locked(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token)))
@@ -239,19 +272,29 @@ def refresh(db: Session, refresh_token: str) -> dict[str, Any]:
     if record is None:
         raise invalid
     now = utcnow()
+    key_hash = sha256_hex(retry_key) if retry_key else None
+    undelivered: RefreshToken | None = None
     if record.revoked_at is not None:
-        db.query(RefreshToken).filter(
-            RefreshToken.family_id == record.family_id, RefreshToken.revoked_at.is_(None)
-        ).update({RefreshToken.revoked_at: now})
-        db.commit()
-        raise unauthorized("REFRESH_REUSED", "This session was ended for safety. Please sign in again.")
+        undelivered = _undelivered_replacement(db, record, key_hash, now)
+        if undelivered is None:
+            db.query(RefreshToken).filter(
+                RefreshToken.family_id == record.family_id, RefreshToken.revoked_at.is_(None)
+            ).update({RefreshToken.revoked_at: now})
+            db.commit()
+            raise unauthorized("REFRESH_REUSED", "This session was ended for safety. Please sign in again.")
     if as_utc(record.expires_at) <= now:
         raise invalid
     user = db.get(User, record.user_id)
     if user is None or not user.is_active:
         raise invalid
     tokens = issue_tokens(db, user, record.client_kind, record.family_id)
-    record.revoked_at = now
+    if undelivered is not None:
+        # The pair issued the first time never arrived. It is withdrawn, so that if it did
+        # arrive somewhere, using it is detected as reuse.
+        undelivered.revoked_at = now
+    else:
+        record.revoked_at = now
+        record.rotation_key_hash = key_hash
     record.replaced_by_id = tokens["_refresh_record_id"]
     db.commit()
     return _public(tokens)

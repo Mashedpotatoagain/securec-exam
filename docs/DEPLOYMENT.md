@@ -3,16 +3,17 @@
 Step-by-step production deployment of SecureC Exam using the files in `infrastructure/`. Read
 [INSTALLATION.md](INSTALLATION.md) first for the components, prerequisites and network rules.
 
-> **Written but not run.** Nothing in this document has been executed. The Dockerfiles, both Compose
-> files, the nginx configuration, the worker entry point, the Prometheus configuration and the
-> backup scripts were written without a container runtime or a Linux host available. Redis
-> (beyond an in-process fake) and the `isolate` sandbox have never run. PostgreSQL has now been
-> run, on a Windows development instance only (`docs/POSTGRESQL_VALIDATION.md`), not in this
-> deployment. Two reviews of the files by reading them found defects, which have been corrected
-> (section 15 and `docs/DEPLOYMENT_VALIDATION.md`); image tags were checked to exist in their
-> registries on 2026-11-26, but nothing has been pulled, built or started, and the corrections
-> have not been run either. `docs/DEPLOYMENT_VALIDATION.md` has the scripted validation run for
-> a container host and the table of what must be observed. Do a complete rehearsal on scratch hosts, and the
+> **Run once, in a validation environment; not yet where it will be used.** The files described
+> here were written without a container runtime. On 2026-11-26 they were run for the first time:
+> the server stack in one KVM virtual machine and the worker container in another (Ubuntu 24.04.5,
+> kernel 6.8, Docker Engine 29.10.1, Compose 5.8.0), on one workstation, with user-mode networking
+> between them, certificates from a throw-away authority, no DNS name and no public address.
+> [DEPLOYMENT_VALIDATION.md](DEPLOYMENT_VALIDATION.md) has every observation, the defects that run
+> exposed and their fixes, and what that environment cannot show: a real certificate and its
+> renewal, a firewall, students' networks, load, a host reboot, the monitoring profile and
+> institutional sign-in. The steps below are the ones that were run; the commands quoted are the
+> scripts' own. Do a complete rehearsal on your own hosts with
+> `scripts/deploy/validate-deployment.sh` and `scripts/deploy/validate-worker.sh`, and the
 > [pre-go-live checklist](#14-pre-go-live-checklist), before any real examination.
 
 **Contents:** [1 Target layout](#1-target-layout),
@@ -100,6 +101,7 @@ add others under `x-backend.environment` if you need them.
 | `SECUREC_SECRET_KEY`, `SECUREC_WORKER_TOKEN` | development values | *set* | See section 2 |
 | `SECUREC_ACCESS_TOKEN_TTL_SECONDS` | 900 | | Access token lifetime |
 | `SECUREC_REFRESH_TOKEN_TTL_SECONDS` | 43200 | | Refresh token lifetime (12 hours) |
+| `SECUREC_REFRESH_RETRY_WINDOW_SECONDS` | 600 | | How long a client may repeat a token renewal whose answer was lost, using the retry key it sent the first time (0 = never). See ADR-028 |
 | `SECUREC_PUBLIC_BASE_URL` | `http://127.0.0.1:8000` | *set* `https://<host>` | Used to build the identity provider callback URL |
 | `SECUREC_ADMIN_WEB_URL` | `http://localhost:5173` | *set* `https://<host>` | Where the portal lives; the only accepted portal redirect after sign-in |
 | `SECUREC_ALLOWED_ORIGINS` | development origins | *set* `https://<host>,app://securec` | CORS. `app://securec` is the student client's origin and must stay |
@@ -182,6 +184,29 @@ worker token who lies, which is why the private listener is firewalled to the wo
 Run from the repository root. `COMPOSE` below stands for
 `docker compose --env-file .env -f infrastructure/deployment/docker-compose.prod.yml`.
 
+0. **Install Docker Engine and the Compose plugin** from Docker's own package repository, not
+   from the distribution's `docker.io` package (the files need Compose 2.20 or later; the worker
+   needs Docker Engine 28 or later). On Ubuntu or Debian:
+
+   ```sh
+   sudo sh scripts/deploy/install-docker.sh --add-user
+   ```
+
+   The script runs the commands of Docker's installation instructions: it adds Docker's signing
+   key (`/etc/apt/keyrings/docker.asc`) and repository (`/etc/apt/sources.list.d/docker.list`),
+   installs `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` and
+   `docker-compose-plugin`, and enables the service. `--add-user` puts the account that called
+   `sudo` in the `docker` group; log out and in again afterwards. Membership of that group is
+   equivalent to root on the host: give it to the operating account only. Use the ordinary
+   ("rootful") engine: rootless Docker cannot bind ports 80 and 443 as the Compose file does, and
+   hides clients' addresses from the proxy. Docker publishes ports with its own packet-filter
+   rules, ahead of `ufw`: a `ufw deny` does not close a published port. Restrict published ports
+   in the `DOCKER-USER` chain or on a firewall in front of the host.
+
+   In the validation run this installed Docker Engine 29.10.1 and Compose 5.8.0 on Ubuntu 24.04.5.
+   The whole procedure below can then be rehearsed with one command, which uses a project of its
+   own and never the production name: `scripts/deploy/validate-deployment.sh` (add
+   `--allow-destructive` for the complete run).
 1. Create `.env` (section 2) with mode 600.
 2. Place the four certificate files in `infrastructure/nginx/certs/` (its `README.md` lists them).
 3. Edit `infrastructure/nginx/nginx.conf`: add the worker's address to the 8443 server block
@@ -234,25 +259,59 @@ client also polls, so a missed push delays a result and never loses it.
 ## 9. Worker virtual machine
 
 Provision one dedicated Linux VM per worker host (see [INSTALLATION.md](INSTALLATION.md#3-prerequisites)):
-cgroup v2, a container runtime, outbound access to the private listener only, no inbound access
-except administration. Give it no credentials other than its own `.env`.
+cgroup v2, Docker Engine 28 or later, outbound access to the private listener only, no inbound
+access except administration. Give it no credentials other than its own `.env`.
 
 ```sh
+sudo sh scripts/deploy/install-docker.sh --add-user      # section 6, step 0
+sudo sh scripts/deploy/prepare-worker-host.sh            # the host requirements below
+scripts/deploy/validate-worker.sh                        # build, refusals, self-test, host suite
 W="docker compose --env-file .env -f infrastructure/deployment/docker-compose.worker.yml"
-$W build
 $W run --rm worker selftest
 $W up -d
 ```
 
+**What the host must be like.** These are settings of the host's kernel, shared by every container
+on it; the container cannot give them to itself and must not change them. The worker's entry
+point checks each one and refuses to start if it does not hold, and
+`scripts/deploy/prepare-worker-host.sh` sets them (`--check` only reports):
+
+| Requirement | Why | A stock Ubuntu 24.04 server |
+| --- | --- | --- |
+| `kernel.core_pattern` is not a pipe | A program that crashes in the sandbox would start the host's core-dump helper outside the sandbox, as root, on data the program controls. `isolate`'s limit on core files does not apply to a pipe | Fails: it pipes to `apport` |
+| `apport.service` disabled | It sets the pipe again at every boot | Fails: enabled |
+| Swap off, also in `/etc/fstab` | A box's memory limit does not cover swapped-out data | Depends on the image; off in the cloud image |
+| `fs.protected_hardlinks = 1` (and `protected_symlinks`) | `isolate` relies on it when it changes the owner of files in a box | Holds |
+| `kernel.dmesg_restrict = 1` | The kernel log is not for student programs | Holds |
+| cgroup v2 with the memory controller | `isolate` 2 needs the unified hierarchy | Holds |
+
 **What the image is.** `worker.Dockerfile` builds `isolate` from source at git tag `v2.7` (build
 arguments `ISOLATE_REF` and `ISOLATE_COMMIT`; the build fails if the tag no longer points at that
-commit), installs it setuid root as its documentation requires, and adds GCC and the worker. The
-entry point prepares the control groups that `isolate` needs itself (upstream's
-`isolate-cg-keeper` cannot do it inside a container), refuses to continue without cgroup v2 and a
-private cgroup namespace, and then runs the worker as the unprivileged `worker` user. The
-container must be privileged because `isolate` creates namespaces and control groups for every
-program; that is why the VM, not the container, is the outer boundary. None of this has run:
-see `docs/SANDBOX_VALIDATION.md`.
+commit), installs it setuid root as its documentation requires, and adds GCC, `isolate`'s own
+`isolate-check-environment` and the worker. A second build target, `validation`, adds pytest and
+the worker's tests so that the sandbox host suite can run in the container; it is never deployed.
+
+**What the entry point does.** It checks the host (table above) and that the box directory is a
+size-limited tmpfs owned by root with mode 0755. It prepares the control groups `isolate` needs
+(upstream's `isolate-cg-keeper` cannot do it inside a container), refusing without cgroup v2, a
+private cgroup namespace or a writable cgroup tree. Then it runs the worker as the unprivileged
+`worker` user. Its modes are `run` (default), `selftest`, `check-environment` (`isolate`'s own
+read-only check) and, in the validation image only, `host-suite`.
+
+**The container is not privileged.** `docker-compose.worker.yml` gives it eight capabilities
+(`SYS_ADMIN`, `NET_ADMIN`, `SYS_CHROOT`, `SETUID`, `SETGID`, `CHOWN`, `FOWNER`, `DAC_OVERRIDE`),
+switches Docker's AppArmor profile off (it forbids mounting) and makes the cgroup tree writable
+(`writable-cgroups=true`, which needs Docker Engine 28 or later). In the validation run the
+self-test and the host suite passed with exactly that, and the self-test failed when any one of
+the ten was taken away. Docker's system-call filter, its masked `/proc` and `/sys` paths and its
+device restrictions stay in force, which `privileged: true` would have removed. `SYS_ADMIN`
+without AppArmor is still a great deal: the VM, not the container, is the outer boundary.
+
+**A worker that refuses to start is not restarted for ever.** The worker exits with status 2 when
+its configuration is unacceptable or its self-test fails. The entry point then keeps the container
+up with nothing running in it: the container is `unhealthy`, its log says why, the server sees no
+worker, and the hostile probes are not run again every half minute. Fix the cause and recreate the
+container (`$W up -d --force-recreate worker`). A worker that crashes is restarted as usual.
 
 **The mandatory self-test.** `selftest` runs ten functional probes and nine isolation probes. The
 isolation probes are hostile programs: a sleep past the wall-clock limit, memory exhaustion, a fork

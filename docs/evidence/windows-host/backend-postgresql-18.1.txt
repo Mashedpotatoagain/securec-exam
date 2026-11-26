@@ -1,0 +1,20 @@
+........................................................................ [ 30%]
+..........................s............................................. [ 60%]
+.................................................s...................... [ 90%]
+......................                                                   [100%]
+============================== warnings summary ===============================
+..\..\.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\Moawapang\CODE\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_migrations.py::test_postgres_migration_and_append_only_triggers
+tests/test_migrations.py::test_postgres_migration_and_append_only_triggers
+  D:\Moawapang\CODE\.venv\Lib\site-packages\alembic\config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_migrations.py:29: covered by test_postgres_migration on PostgreSQL
+SKIPPED [1] tests\test_review_findings.py:249: SQLite stand-in only; PostgreSQL has real row locks
+236 passed, 2 skipped, 3 warnings in 258.72s (0:04:18)
+# exit: 0

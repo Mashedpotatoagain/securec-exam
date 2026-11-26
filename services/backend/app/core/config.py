@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # Tokens
     access_token_ttl_seconds: int = 900
     refresh_token_ttl_seconds: int = 12 * 3600
+    # How long a renewal may be repeated by the client that made it, when its answer was
+    # lost on the way (0 = never). Only a repeat carrying the same retry key counts.
+    refresh_retry_window_seconds: int = 600
 
     # HTTP
     public_base_url: str = "http://127.0.0.1:8000"

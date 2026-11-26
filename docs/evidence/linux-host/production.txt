@@ -1,0 +1,29 @@
+# suite: production
+# host: iiitg-HP-Z840-Workstation  os: Ubuntu 24.04.5 LTS  kernel: 7.0.0-38-generic
+# python: Python 3.12.3  gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# directory: src
+# command: /home/iiitg/securec/venv/bin/python -m pytest tests/production --rootdir tests/production -p no:cacheprovider -rs
+# began: 2026-11-26T15:32:53Z
+
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/iiitg/securec/src/tests/production
+plugins: anyio-4.16.0
+collected 55 items
+
+tests/production/test_concurrency.py ................................... [ 63%]
+..........                                                               [ 81%]
+tests/production/test_recovery.py .....                                  [ 90%]
+tests/production/test_redis.py .....                                     [100%]
+
+=============================== warnings summary ===============================
+test_redis.py::test_a_dashboard_on_one_process_sees_what_another_process_handled
+test_redis.py::test_a_dashboard_sees_the_deadline_sweep_done_by_the_scheduler_process
+test_redis.py::test_redis_going_away_does_not_stop_saving_or_submitting
+test_redis.py::test_a_redis_that_stops_answering_does_not_hold_up_saving_or_submitting
+  /home/iiitg/securec/src/tests/production/test_redis.py:64: DeprecationWarning: connect() must be used as a context manager: with connect(...) as websocket: ...; alternatively, use websocket = connect(..., legacy=True) to connect directly
+    self.socket.send(json.dumps({"type": "auth", "token": setup["staff_token"]}))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================== 55 passed, 4 warnings in 397.80s (0:06:37) ==================
+# ended: 2026-11-26T15:39:32Z  exit: 0

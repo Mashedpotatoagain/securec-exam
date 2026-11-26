@@ -1,0 +1,4 @@
+2026-11-26T15:39:32Z  exit=0  production  ================== 55 passed, 4 warnings in 397.80s (0:06:37) ==================
+2026-11-26T15:42:11Z  exit=0  backend-sqlite  236 passed, 1 skipped, 3 warnings in 156.84s (0:02:36)
+2026-11-26T15:47:29Z  exit=0  backend-pg  235 passed, 2 skipped, 3 warnings in 315.83s (0:05:15)
+ALL-DONE 2026-11-26T15:47:29Z production backend-sqlite backend-pg

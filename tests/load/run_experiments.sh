@@ -16,6 +16,10 @@
 #   B1  1 process   200 students signing in within 10 s
 #   B2  4 processes 500 students signing in within 15 s
 #   I1  4 processes 300 students, one API process killed for 20 s during the examination
+#   S1  6 processes 500 students        S2  8 processes 500 students
+#   S3  8 processes 500 students, all submitting at the same instant
+#   S4  8 processes 500 students signing in within 15 s
+#   S5  8 processes 500 students, one API process killed for 20 s
 #
 # Execution workers are simulated. Results: tests/load/results/load-<label>-<time>.json;
 # tests/load/summarise_experiments.py prints the tables.
@@ -50,6 +54,13 @@ experiments=(
   "B1 1 200 --ramp 10"
   "B2 4 500 --ramp 15"
   "I1 4 300 --interrupt api-1:40:20"
+  # Added after E7 and E8 showed that four processes do not carry 500 students on the
+  # measured hardware: the same load on more processes.
+  "S1 6 500"
+  "S2 8 500"
+  "S3 8 500 --submit-window 0"
+  "S4 8 500 --ramp 15"
+  "S5 8 500 --interrupt api-1:40:20"
 )
 
 cd "$repo" || exit 2

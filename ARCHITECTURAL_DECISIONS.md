@@ -296,3 +296,47 @@ Reason: the backend suite drives the application in-process, one request after
 another, on a database that runs one transaction at a time. It passed while
 four concurrency defects were present. It remains the test of the logic; it is
 not evidence about simultaneous requests and must not be cited as such.
+
+## ADR-027: Redis is a convenience; it never holds a request, and its loss heals by itself
+
+Every call on Redis has a short time-out (one second for publishing and for
+rate limits). After a failure the caller does without Redis for five seconds:
+rate limits are counted per process, live updates are delivered to the
+process's own sockets. The subscription that carries live updates between
+processes is made again whenever it is lost, with a pause that grows from 0.5 s
+to 5 s. Saving, compiling and submitting do not touch Redis.
+
+Reason: found by the first run against a real Redis. After Redis had been
+restarted no process received live updates until the application was restarted
+too, because the listener ended with its connection; and publishing had no
+time-out, so a Redis that accepted connections without answering would have
+held request threads, the fault ADR-025 describes for the database. Both are
+now tested against a real server that is stopped, and one that is suspended
+(`tests/production/test_redis.py`).
+
+## ADR-028: A token renewal can be repeated by the client that made it
+
+A renewal request may carry a retry key, chosen at random by the client for
+that renewal. If the client gets no answer it sends the same request again. The
+server keeps the hash of the key with the token it replaced; when that token
+arrives again with the same key, within ten minutes, and the replacement issued
+the first time has not been used, the server withdraws that replacement and
+issues another. In every other case a replaced token presented again is what it
+was before: evidence of a copy, and the whole session is revoked.
+
+Reason: refresh tokens are single-use, and reuse revokes the session; that is
+the control against a copied token and it stays. But a client whose renewal was
+answered into a dropped connection, or after its own time-out on a slow server,
+cannot know the token was replaced. Its next attempt looked like a copy, and
+the student was signed out and released from examination mode in the middle of
+an examination, by a network fault. Under a slow server this would have
+happened to many students at once. Alternatives considered: a plain grace
+period in which any holder of the old token may repeat the renewal (simpler, no
+schema change, but it weakens the detection of a copy for that period); and
+leaving it, with the sign-out documented. The key keeps the control intact: a
+copy of the token alone is still detected at once. A thief who also holds the
+key (taken from the client's memory together with the token) can use the
+window, and is detected at the client's next renewal, as before.
+
+The key is optional. A client that does not send one gets the previous
+behaviour exactly.

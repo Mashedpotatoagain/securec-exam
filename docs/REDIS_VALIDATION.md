@@ -2,12 +2,13 @@
 
 Phase P2 of the production-readiness cycle. Last updated: 2026-11-26.
 
-**Status in one line.** Running several backend processes against PostgreSQL
-has been tested and found correct for sessions, deadlines, the job queue and
-duplicate prevention, none of which use Redis. **Nothing has been run against a
-real Redis server**: the development machine has none and cannot have one
-without a system-wide installation that needs the owner's approval. The tests
-for a real Redis are written and are skipped until one exists.
+**Status in one line.** Several backend processes sharing one PostgreSQL and one
+**real Redis server** have now been run together, on Linux: 55 tests passed,
+none skipped. The first run against a real Redis found one defect in the
+application (live updates never resumed after a Redis restart) and a second
+weakness (no time-outs on publishing); both are fixed and the tests that found
+them now pass. This is **Tested in development**: one workstation, the
+application started directly as processes, not the container deployment.
 
 Status words are those of `PRODUCTION_READINESS.md`.
 
@@ -28,122 +29,119 @@ Established by reading the code, not the documents.
 So of the items listed for this phase, "background job queues", "job
 scheduling", "duplicate event prevention", "deadline finalisation across
 processes" and "prevention of duplicate background jobs" are PostgreSQL
-questions. They were tested on PostgreSQL with several processes and are
-reported in `docs/POSTGRESQL_VALIDATION.md`. Only the first three rows above
-need Redis.
+questions (`docs/POSTGRESQL_VALIDATION.md`). Only the first three rows need
+Redis.
 
-What happens without Redis, by design: each process counts rate limits on its
-own, and a dashboard receives only what its own API process handled.
-Production refuses to start without `SECUREC_REDIS_URL` for that reason
+Without Redis, by design: each process counts rate limits on its own, and a
+dashboard receives only what its own API process handled. Production refuses to
+start without `SECUREC_REDIS_URL` for that reason
 (`Settings.production_problems`).
 
-What happens when Redis is configured and goes away, by design: the rate
-limiter falls back to counting per process and tries Redis again after five
-seconds; a publish that fails is delivered to the local process's sockets only;
-saving, compiling and submitting do not touch Redis at all.
+When Redis is configured and goes away, as the code now stands: the rate limiter
+counts per process and tries Redis again after five seconds; a publish that
+fails, or times out after one second, is delivered to the process's own sockets
+and Redis is left alone for five seconds; the listener subscribes again by
+itself, waiting 0.5 s and then up to 5 s between attempts; saving, compiling and
+submitting do not touch Redis at all.
 
-## 2. Status of each item
+## 2. The environment
 
-| Item | Status | Evidence |
+| | |
+| --- | --- |
+| Machine | An Ubuntu workstation the owner made available (HP Z840, one Xeon E5-2630 v4, 10 cores / 20 threads, 15 GB) |
+| Operating system | Ubuntu 24.04.5 LTS, kernel 7.0.0-38-generic |
+| Redis | **8.12.0**, built from the release tarball of `download.redis.io` (SHA-256 `b0100a87…ae36c8b`, the value published in `redis/redis-hashes`), server only: no TLS, no modules |
+| PostgreSQL | 18.7 (the PostgreSQL project's package for Ubuntu 24.04, checked against the repository's signed index; unpacked into a directory, not installed) |
+| Python | 3.12.3; redis-py 8.2.0; psycopg 3.3.9; SQLAlchemy 2.1.9 |
+| How it was set up | `scripts/setup/dev-linux-services.sh setup` and `start`: no root, no package installed, no service; both servers on 127.0.0.1 only, with generated passwords; Redis without persistence, as the deployment runs it |
+| Layout under test | N API processes with the scheduler off, one scheduler process, one or two worker listeners: the layout of `docker-compose.prod.yml` without the reverse proxy (`tests/production/harness.py`) |
+
+Redis is a maintained upstream release on a real Linux kernel. No Windows port
+was used.
+
+## 3. Results
+
+Commands (on the workstation, in a copy of the repository at the state
+committed as `9cedde1` plus one corrected test):
+
+```sh
+scripts/setup/dev-linux-services.sh start
+eval "$(scripts/setup/dev-linux-services.sh env securec_dev)"   # database, Redis, and the stop/start/pause commands
+python -m pytest tests/production --rootdir tests/production -p no:cacheprovider -rs
+    55 passed, 4 warnings in 397.80s
+python tests/production/mutation_check.py
+    4/4 mutations caught
+```
+
+Logs: `docs/evidence/linux-host/production.txt`,
+`production-mutation.txt`. The 4 warnings are a deprecation notice from the
+WebSocket test client.
+
+| Item | Status | Evidence (all in `tests/production`) |
 | --- | --- | --- |
-| Multiple backend processes (1, 2 and 4 API processes, plus scheduler and worker listener) | **Tested in development** (PostgreSQL, no Redis) | `tests/production/test_concurrency.py`, 15 tests on each of the three layouts: 45 passed |
+| Multiple backend processes (1, 2 and 4 API processes, plus scheduler and worker listener) | **Tested in development** (PostgreSQL 18.7 and Redis 8.12.0 on Linux; earlier also PostgreSQL 18.1 on Windows without Redis) | `test_concurrency.py`: 15 tests on each of the three layouts, 45 passed |
 | Cross-process session consistency | **Tested in development** | Every request of a student goes to the next process in turn; joins, saves, runs, events and submissions are checked in the database afterwards |
-| Deadline finalisation across processes | **Tested in development** | `test_the_deadline_sweeper_racing_manual_submission` (scheduler in its own process); `test_three_schedulers_finalise_each_session_once_at_a_real_deadline` |
-| Background job queue | **Tested in development** | `test_each_queued_job_goes_to_exactly_one_worker`: six workers on two worker listeners, every job claimed once, a second or foreign answer refused |
+| Deadline finalisation across processes | **Tested in development** | `test_the_deadline_sweeper_racing_manual_submission`; `test_three_schedulers_finalise_each_session_once_at_a_real_deadline` |
+| Background job queue | **Tested in development** | `test_each_queued_job_goes_to_exactly_one_worker` |
 | Job scheduling with more than one scheduler | **Tested in development** | Three scheduler processes: each session finalised once, one evaluation job per file |
 | Duplicate event prevention | **Tested in development** | `test_the_same_event_reported_several_times_at_once_is_recorded_once` |
-| Prevention of duplicate background jobs | **Tested in development** | `test_saving_and_running_the_same_revision_at_once` (one job for one request id); evaluation jobs counted in the three-scheduler test |
-| Redis connection handling | **Tested using mocks or simulation** | `services/backend/tests/test_redis_paths.py` (6 tests, `fakeredis`, inside one process) |
-| Real-time event publication through Redis | **Tested using mocks or simulation**; real server: **Blocked by external requirements** | as above; `tests/production/test_redis.py` not run |
-| WebSocket communication | **Tested in development** within one process (`test_monitoring.py`, the load test's dashboards); across processes: **Blocked by external requirements** | |
-| Cross-process invigilator monitoring | **Blocked by external requirements** | `test_a_dashboard_on_one_process_sees_what_another_process_handled`, `test_a_dashboard_sees_the_deadline_sweep_done_by_the_scheduler_process`: written, never run |
-| Rate limits shared between processes | **Blocked by external requirements** | `test_sign_in_attempts_are_counted_across_processes`: written, never run |
-| Redis restart, Redis connection loss | **Tested using mocks or simulation** (failure injected into `fakeredis`); real server: **Blocked by external requirements** | `test_redis_going_away_does_not_stop_saving_or_submitting`: written, never run |
+| Prevention of duplicate background jobs | **Tested in development** | `test_saving_and_running_the_same_revision_at_once` |
+| Redis connection handling | **Tested in development** against the real server; failure paths also **Tested using mocks or simulation** | `test_redis.py` (5 tests); `services/backend/tests/test_redis_paths.py` (9 tests, 3 of them new) |
+| Real-time event publication through Redis | **Tested in development** | `test_a_dashboard_on_one_process_sees_what_another_process_handled`: the student's requests go to processes 1 and 2, the dashboard's socket is on process 0, and it shows the submission |
+| WebSocket communication across processes | **Tested in development** (direct to the API processes; not through the reverse proxy, which is `docs/DEPLOYMENT_VALIDATION.md`) | as above |
+| Cross-process invigilator monitoring | **Tested in development** | the test above, and `test_a_dashboard_sees_the_deadline_sweep_done_by_the_scheduler_process`: the scheduler, a separate process, finalises two sessions and the dashboard on an API process shows both |
+| Rate limits shared between processes | **Tested in development** | `test_sign_in_attempts_are_counted_across_processes`: twelve wrong attempts spread over three processes, five answered 401 and seven 429 |
+| Redis restart | **Tested in development** | `test_redis_going_away_does_not_stop_saving_or_submitting`: Redis is shut down; readiness says so; every student saves, sends a heartbeat and one submits; Redis is started again; without anything else being restarted a dashboard again sees what another process handled |
+| Redis connection loss without a refusal (the server stops answering) | **Tested in development** | `test_a_redis_that_stops_answering_does_not_hold_up_saving_or_submitting`: the Redis process is suspended (`SIGSTOP`), so its port accepts connections and nothing answers; saves, heartbeats and a submission all succeed, the slowest request under 5 s; readiness answers 503 within 5 s; after `SIGCONT` live updates resume |
 
-The four tests in `tests/production/test_redis.py` are **Implemented but
-untested**. They were written without a Redis server to try them on; expect to
-correct details the first time they run.
+Not covered here: Redis behind TLS or on another host; a Redis that loses
+packets rather than stopping; memory pressure and eviction in Redis; the same
+behaviour inside the container deployment.
 
-Command and result for the rows marked "Tested in development" (2026-11-26,
-Windows 11, PostgreSQL 18.1, database `securec_dev`; log in
-`docs/evidence/postgresql/production-tests.txt`):
+## 4. What the first real run found
 
-```
-$env:SECUREC_TEST_DATABASE_URL = (pwsh scripts/setup/dev-postgres.ps1 -Action url -Database securec_dev)
-.venv\Scripts\python.exe -m pytest tests/production --rootdir tests/production -p no:cacheprovider -v -rs
-    50 passed, 4 skipped in 360.66s
-```
+The four tests had been written on a machine with no Redis and had never run.
+The first run (2026-11-26) gave **3 failed, 51 passed**
+(`docs/evidence/linux-host/production-first-run-with-redis-failures.txt`).
 
-The 4 skipped are the Redis tests, each with the reason "Blocked by external
-requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server".
+| # | Finding | Kind | What was done |
+| --- | --- | --- | --- |
+| 1 | **After Redis was restarted, no process received live updates any more.** The listener task ended when its connection was lost and nothing started it again; every process went on publishing to a channel nobody subscribed to. Dashboards and students' sockets stayed silent until the application itself was restarted. (Students would still have been served by the five-second heartbeat; invigilators would have watched a dashboard that no longer changed.) | Defect in the application | `Hub._listen` now subscribes again after a lost connection, with a pause that grows from 0.5 s to 5 s, and logs the loss and the return once each. While a process is not subscribed it also delivers what it publishes to its own sockets. `Hub.listening` says which state it is in |
+| 2 | **Publishing had no time-outs.** `redis.Redis.from_url(url)` waits without limit for a server that accepts a connection and does not answer; publishing happens in request threads and in the one-second monitoring tick. This is the same class of fault as the database connection time-out found in phase P1 | Weakness, found by reading while fixing 1, then demonstrated by the new suspended-server test | One-second connect and read time-outs on the publishing client; after a failure Redis is not tried again for five seconds; the listener's client has a two-second connect time-out and a ten-second health check; the readiness probe has a connect time-out as well |
+| 3 | The tests looked for `session_id` in a monitoring row; the server calls it `id` | Wrong expectation in two tests | Tests corrected |
+| 4 | One test waited for each of two sessions in turn, but the server sends both in one batch | Wrong logic in one test | Test corrected to collect across messages |
 
-## 3. Why there is no Redis on the development machine
+Tests that fail without the fixes: three in
+`services/backend/tests/test_redis_paths.py` (stand-in clients that lose their
+connection on purpose) and the two outage tests in `tests/production`. Two of
+the guards are in `tests/security/mutation_check.py` (17 of 17 caught).
 
-Redis is not published for Windows. The choices, and why one was not simply
-taken:
+## 5. Running it again
 
-| Way to run Redis | Assessment |
-| --- | --- |
-| **WSL 2 with Ubuntu, `redis-server` from the distribution or from Redis's own package repository** | The route Redis's installation guide gives for Windows. A maintained Redis on a real Linux kernel. **Recommended.** Needs Windows features enabled with administrator rights and a restart: a system-wide change, so it waits for the owner. The same Linux environment also allows a first run of the execution sandbox (`docs/SANDBOX_VALIDATION.md`). |
-| A Linux virtual machine or the future server host | Equally good, and the only choice for measuring performance: the whole stack then runs on Linux. |
-| Docker Desktop | Needs WSL 2 or Hyper-V as well, so it removes no obstacle; its licence terms must be checked for institutional use. |
-| Memurai (a Redis-compatible server for Windows) | Maintained, but a different product. Passing on it would show compatibility with Memurai. |
-| The archived Microsoft port (3.x) and unofficial 5.x builds for Windows | Abandoned. Excluded, as instructed. |
+On a Linux host (no root needed):
 
-WSL was checked on 2026-11-26: `wsl.exe --status` and `wsl.exe -l -v` both fail
-with "The system cannot find the file specified", so the feature is not
-installed. `docker` and `podman` are not on the machine either.
-
-## 4. What the owner runs to unblock this
-
-In an **administrator** PowerShell:
-
-```powershell
-wsl --install -d Ubuntu-24.04
+```sh
+scripts/setup/dev-linux-services.sh setup     # once: downloads, verifies, unpacks PostgreSQL, builds Redis
+scripts/setup/dev-linux-services.sh start
+python3 -m venv .venv && .venv/bin/pip install -r services/backend/requirements-dev.txt -r services/execution-worker/requirements.txt
+eval "$(scripts/setup/dev-linux-services.sh env securec_dev)"
+.venv/bin/python -m pytest tests/production --rootdir tests/production -p no:cacheprovider -rs
+scripts/setup/dev-linux-services.sh stop
 ```
 
-Restart Windows when asked, finish the Ubuntu first-run set-up (a user name and
-password for the Linux side), then in the Ubuntu terminal:
+**Every database named by these commands is emptied, and the suite restarts
+that PostgreSQL instance and stops, starts and suspends that Redis.** Never run
+two of these suites at once.
 
-```bash
-sudo apt-get update
-sudo apt-get install -y redis-server
-sudo service redis-server start
-redis-cli ping            # expect: PONG
-redis-server --version    # record this line
-```
+On the Windows development machine there is still no Redis (it is not
+published for Windows; WSL is not installed, and installing it is a
+system-wide change the owner has not approved). The suite there runs without
+Redis and skips the five Redis tests: 50 passed, 5 skipped.
 
-Redis then listens on the loopback address inside WSL, which Windows reaches as
-`127.0.0.1:6379`. It is not reachable from other machines. Back in PowerShell,
-in the repository:
+## 6. Release gates
 
-```powershell
-pwsh scripts/setup/dev-postgres.ps1 -Action start
-$env:SECUREC_TEST_DATABASE_URL = (pwsh scripts/setup/dev-postgres.ps1 -Action url -Database securec_dev)
-$env:SECUREC_TEST_REDIS_URL   = 'redis://127.0.0.1:6379/15'
-$env:SECUREC_TEST_REDIS_STOP  = 'wsl -u root service redis-server stop'
-$env:SECUREC_TEST_REDIS_START = 'wsl -u root service redis-server start'
-.venv\Scripts\python.exe -m pytest tests/production --rootdir tests/production -p no:cacheprovider -v -rs
-```
-
-Expected: 54 passed, 0 skipped. Then the load experiments with Redis:
-
-```powershell
-pwsh tests/load/run_experiments.ps1 -RedisUrl 'redis://127.0.0.1:6379/14' `
-  -DatabaseUrl (pwsh scripts/setup/dev-postgres.ps1 -Action url -Database securec_load)
-```
-
-Record the outputs in this document and in `docs/PRODUCTION_LOAD_TEST_REPORT.md`.
-Removing it all again: `wsl --unregister Ubuntu-24.04`.
-
-Limits of that arrangement, to state with the results: the backend would run on
-Windows and reach Redis through WSL's network forwarding, which is not the
-production arrangement. It settles correctness. Performance figures that are to
-describe production need the whole stack on the Linux host.
-
-## 5. Release gate
-
-Gate 2 ("PostgreSQL and real Redis integration tests pass") is **half met**:
-PostgreSQL yes, Redis no. Gate 3 ("multiprocess session and deadline handling
-are validated") is met on PostgreSQL in development; cross-process live updates,
-which are part of what an invigilator relies on, are not.
+Gate 2 ("PostgreSQL and real Redis integration tests pass"): **Passed in
+development** on Linux. Gate 3 ("multiprocess session and deadline handling
+are validated"): **Passed in development**, now including cross-process live
+updates. Neither has been repeated inside the container deployment; see
+`docs/DEPLOYMENT_VALIDATION.md` for what that run covers.

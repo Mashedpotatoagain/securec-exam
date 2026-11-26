@@ -1,0 +1,19 @@
+# suite: deployment-static
+# host: iiitg-HP-Z840-Workstation  os: Ubuntu 24.04.5 LTS  kernel: 7.0.0-38-generic
+# python: Python 3.12.3  gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# directory: src
+# command: /home/iiitg/securec/venv/bin/python -m pytest tests/deployment -p no:cacheprovider -rs
+# began: 2026-11-26T15:13:38Z
+
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/iiitg/securec/src
+plugins: anyio-4.16.0
+collected 161 items
+
+tests/deployment/test_deployment_static.py ............................. [ 18%]
+........................................................................ [ 62%]
+............................................................             [100%]
+
+============================= 161 passed in 1.84s ==============================
+# ended: 2026-11-26T15:13:40Z  exit: 0

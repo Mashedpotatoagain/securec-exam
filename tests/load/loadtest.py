@@ -118,6 +118,39 @@ class Metrics:
         return out
 
 
+class Tokens:
+    """A sign-in kept fresh the way the clients keep it.
+
+    An access token lives for fifteen minutes; an examination lasts hours. The client
+    exchanges its refresh token for a new pair before the access token lapses. Runs of
+    two minutes never needed this; a run as long as an examination does.
+    """
+
+    def __init__(self, data: dict[str, Any]) -> None:
+        self._set(data)
+
+    def _set(self, data: dict[str, Any]) -> None:
+        self.access: str = data["access_token"]
+        self.refresh_token: str = data.get("refresh_token") or ""
+        self.renew_at = time.monotonic() + 0.8 * float(data.get("expires_in") or 900)
+        # One key per renewal, sent again if that renewal has to be repeated: the server may have
+        # replaced the token although its answer was lost.
+        self.retry_key = secrets.token_hex(24)
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.access}"}
+
+    async def keep_fresh(self, client: Any, metrics: Metrics) -> None:
+        if time.monotonic() < self.renew_at or not self.refresh_token:
+            return
+        response = await metrics.timed("token_refresh", client.post("/auth/refresh", json={"refresh_token": self.refresh_token, "retry_key": self.retry_key}))
+        if response is not None and response.status_code == 200:
+            self._set(response.json()["data"])
+        else:
+            self.renew_at = time.monotonic() + 5  # the old token still works for a while: try again shortly
+
+
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -293,8 +326,11 @@ def prepare(base: str, database_url: str, students: int) -> dict[str, Any]:
     if created.returncode != 0:
         raise RuntimeError(created.stdout + created.stderr)
     with httpx.Client(base_url=api(base), timeout=600) as client:
+        signed_in: dict[str, dict[str, Any]] = {}
+
         def login(email: str, password: str) -> dict[str, str]:
             data = client.post("/auth/login", json={"email": email, "password": password}).raise_for_status().json()["data"]
+            signed_in[email] = data
             return {"Authorization": f"Bearer {data['access_token']}"}
 
         admin = login(*ADMIN)
@@ -316,7 +352,7 @@ def prepare(base: str, database_url: str, students: int) -> dict[str, Any]:
         client.post(f"/exams/{exam['id']}/publish", headers=staff).raise_for_status()
         code = client.get(f"/exams/{exam['id']}", headers=staff).raise_for_status().json()["data"]["access_code"]
     return {
-        "exam_id": exam["id"], "access_code": code, "staff": staff,
+        "exam_id": exam["id"], "access_code": code, "staff": staff, "staff_sign_in": signed_in[INSTRUCTOR[0]],
         "credentials": {row["roll_number"]: row["credential"] for row in credentials},
     }
 
@@ -332,7 +368,8 @@ async def student(
     if response is None or response.status_code != 200:
         metrics.counts["students_failed_entry"] += 1
         return
-    headers = {"Authorization": f"Bearer {response.json()['data']['access_token']}"}
+    tokens = Tokens(response.json()["data"])
+    headers = tokens.headers
     response = await metrics.timed("join", client.post("/sessions/join", headers=headers, json={
         "access_code": setup["access_code"], "client_instance_id": instance, "client_launch_id": secrets.token_hex(12),
         "platform": "windows", "os_version": "load", "app_version": "0.1.0"}))
@@ -349,8 +386,15 @@ async def student(
         return
     metrics.counts["students_in_waiting_room"] += 1
 
-    await started.wait()
+    while not started.is_set():  # the waiting room can last longer than a token
+        await tokens.keep_fresh(client, metrics)
+        try:
+            await asyncio.wait_for(started.wait(), timeout=20)
+        except TimeoutError:
+            continue
     await asyncio.sleep(rng.uniform(0, 5))  # clients are not synchronised to the same instant
+    await tokens.keep_fresh(client, metrics)
+    headers = tokens.headers
     response = await metrics.timed("paper", client.get(f"/sessions/{session_id}/paper", headers=headers))
     if response is None or response.status_code != 200:
         metrics.counts["students_without_paper"] += 1
@@ -367,7 +411,7 @@ async def student(
         revision[question] += 1
         sent = (revision[question], sha(sources[question]))
         accepted_at = time.perf_counter()
-        response = await metrics.timed("run_request", client.post("/run", headers=headers, json={
+        response = await metrics.timed("run_request", client.post("/run", headers=tokens.headers, json={
             "session_id": session_id, "question_id": question, "source": sources[question],
             "revision_no": revision[question], "mode": "SAMPLES", "client_request_id": secrets.token_hex(12)}))
         if response is None or response.status_code != 202:
@@ -376,7 +420,7 @@ async def student(
         job_id = response.json()["data"]["job_id"]
         for _ in range(120):
             await asyncio.sleep(0.7)
-            poll = await metrics.timed("job_poll", client.get(f"/jobs/{job_id}", headers=headers))
+            poll = await metrics.timed("job_poll", client.get(f"/jobs/{job_id}", headers=tokens.headers))
             if poll is not None and poll.status_code == 200 and poll.json()["data"]["status"] not in ("QUEUED", "RUNNING"):
                 metrics.latency["compile_turnaround"].append((time.perf_counter() - accepted_at) * 1000)
                 metrics.counts[f"job_{poll.json()['data']['status']}"] += 1
@@ -386,6 +430,8 @@ async def student(
     compile_task: asyncio.Task[None] | None = None
     while time.monotonic() < end:
         tick = time.monotonic()
+        await tokens.keep_fresh(client, metrics)
+        headers = tokens.headers
         await metrics.timed("heartbeat", client.post(f"/sessions/{session_id}/heartbeat", headers=headers, json={
             "client_instance_id": instance, "current_question_id": questions[0], "active_edit_ms": 4000, "idle_ms": 500, "unsynced_revisions": 0}))
         if rng.random() < 0.7:  # the code changed since the last synchronisation
@@ -412,6 +458,8 @@ async def student(
     if compile_task is not None:
         await compile_task
     await asyncio.sleep(rng.uniform(0, submit_window))  # the submission rush
+    await tokens.keep_fresh(client, metrics)
+    headers = tokens.headers
     final = [{"question_id": q, "revision_no": revision[q] + 1, "source": sources[q], "sha256": sha(sources[q])} for q in questions]
     metrics.counts["submit_attempts"] += 1
     response = await metrics.timed("final_submit", client.post(f"/sessions/{session_id}/submit", headers=headers, json={
@@ -447,12 +495,16 @@ async def simulated_worker(worker_id: str, base: str, service_ms: int, stop: asy
                 await asyncio.sleep(0.5)
 
 
-async def invigilator(base: str, exam_id: str, token: str, stop: asyncio.Event, metrics: Metrics) -> None:
+async def invigilator(base: str, exam_id: str, staff: Tokens, stop: asyncio.Event, metrics: Metrics) -> None:
     url = f"{base.replace('http', 'ws')}/api/v1/ws/monitor/{exam_id}"
     try:
         async with websockets.connect(url, max_size=16 * 1024 * 1024) as socket:
-            await socket.send(json.dumps({"type": "auth", "token": token}))
+            sent = staff.access
+            await socket.send(json.dumps({"type": "auth", "token": sent}))
             while not stop.is_set():
+                if staff.access != sent:  # the portal sends its new token on the open socket
+                    sent = staff.access
+                    await socket.send(json.dumps({"type": "auth", "token": sent}))
                 try:
                     raw = await asyncio.wait_for(socket.recv(), timeout=1)
                 except TimeoutError:
@@ -666,20 +718,27 @@ async def run_level(servers: Servers, setup: dict[str, Any], students: int, stea
     started = asyncio.Event()
     samples: dict[str, list[float]] = defaultdict(list)
     ramp = arrival_window(students, requested_ramp)
-    token = setup["staff"]["Authorization"].split(" ", 1)[1]
+    staff = Tokens(setup["staff_sign_in"])
     limits = httpx.Limits(max_connections=students + 100, max_keepalive_connections=students + 100)
     api_count = len(servers.api_bases)
     interrupted: dict[str, Any] = {}
     background = [asyncio.create_task(sample_resources(servers, stop, samples))]
     background += [asyncio.create_task(simulated_worker(f"sim-{i}", servers.internal_base, service_ms, stop, metrics)) for i in range(workers)]
     # Dashboards are spread over the API processes, as connections through a proxy would be.
-    background += [asyncio.create_task(invigilator(servers.api_bases[i % api_count], setup["exam_id"], token, stop, metrics))
+    background += [asyncio.create_task(invigilator(servers.api_bases[i % api_count], setup["exam_id"], staff, stop, metrics))
                    for i in range(invigilators)]
     if interruption is not None:
         background.append(asyncio.create_task(interrupt(servers, started, *interruption, interrupted)))
     wall_started = time.monotonic()
 
     client = Balancer(servers.api_bases, timeout=60, limits=limits)
+
+    async def keep_staff_signed_in() -> None:
+        while not stop.is_set():
+            await staff.keep_fresh(client, metrics)
+            await asyncio.sleep(10)
+
+    background.append(asyncio.create_task(keep_staff_signed_in()))
     try:
         rolls = sorted(setup["credentials"])
         tasks = [
@@ -693,7 +752,7 @@ async def run_level(servers: Servers, setup: dict[str, Any], students: int, stea
         while metrics.counts["students_in_waiting_room"] + metrics.counts["students_failed_entry"] < students and time.monotonic() < deadline:
             await asyncio.sleep(1)
         admitted = None
-        response = await metrics.timed("start_examination", client.post(f"/exams/{setup['exam_id']}/start", headers=setup["staff"], timeout=300))
+        response = await metrics.timed("start_examination", client.post(f"/exams/{setup['exam_id']}/start", headers=staff.headers, timeout=300))
         if response is not None and response.status_code == 200:
             admitted = response.json()["data"].get("admitted")
         started.set()
@@ -703,8 +762,9 @@ async def run_level(servers: Servers, setup: dict[str, Any], students: int, stea
         overview: dict[str, Any] = {}
         submissions = None
         try:
-            overview = (await client.get(f"/exams/{setup['exam_id']}/overview", headers=setup["staff"])).json()["data"]["counts"]
-            submissions = (await client.get(f"/exams/{setup['exam_id']}/submissions", headers=setup["staff"], params={"page_size": 1})).json()["meta"]["total"]
+            await staff.keep_fresh(client, metrics)
+            overview = (await client.get(f"/exams/{setup['exam_id']}/overview", headers=staff.headers)).json()["data"]["counts"]
+            submissions = (await client.get(f"/exams/{setup['exam_id']}/submissions", headers=staff.headers, params={"page_size": 1})).json()["meta"]["total"]
         except Exception as exc:
             metrics.errors[f"final_readback:{type(exc).__name__}"] += 1
     finally:

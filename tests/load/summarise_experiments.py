@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 TARGETS_P95_MS = {"autosave": 500, "login": 2000, "dashboard_shows_submission": 2000, "final_submit": 3000, "compile_queue": 5000}
-ORDER = ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "B1", "B2", "I1"]
+ORDER = ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "B1", "B2", "I1", "S1", "S2", "S3", "S4", "S5", "FULL"]
 
 
 def newest(directory: Path) -> dict[str, dict[str, Any]]:

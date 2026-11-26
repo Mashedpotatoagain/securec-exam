@@ -3,8 +3,8 @@
 > Generated from the SQLAlchemy models by `scripts/docs/generate_schema_doc.py`. Do not edit by hand;
 > change the models and regenerate. Types are shown as PostgreSQL renders them.
 
-The schema has **37 tables** in six areas. The migration that creates it is
-`services/backend/migrations/versions/0001_initial_schema.py`.
+The schema has **37 tables** in six areas. The migrations that create it are in
+`services/backend/migrations/versions/` (`0001_initial_schema.py` and the changes after it).
 
 ## Conventions
 
@@ -169,6 +169,7 @@ Hashes of rotating refresh tokens. `family_id` links a rotation chain so reuse o
 | `expires_at` | TIMESTAMP WITH TIME ZONE | no |  |  |
 | `revoked_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
 | `replaced_by_id` | UUID | yes |  |  |
+| `rotation_key_hash` | VARCHAR(64) | yes |  |  |
 
 - Unique `uq_refresh_tokens_token_hash`: (token_hash)
 - Index `ix_refresh_tokens_family`: (family_id)

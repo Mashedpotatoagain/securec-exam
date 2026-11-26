@@ -84,6 +84,8 @@ class RefreshToken(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     replaced_by_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    # SHA-256 of the retry key sent with the renewal that replaced this token, if it sent one.
+    rotation_key_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class OidcLoginRequest(Base):

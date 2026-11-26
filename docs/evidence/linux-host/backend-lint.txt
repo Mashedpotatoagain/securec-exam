@@ -1,0 +1,9 @@
+# suite: backend-lint
+# host: iiitg-HP-Z840-Workstation  os: Ubuntu 24.04.5 LTS  kernel: 7.0.0-38-generic
+# python: Python 3.12.3  gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# directory: src/services/backend
+# command: /home/iiitg/securec/venv/bin/python -m ruff check app tests
+# began: 2026-11-26T15:13:14Z
+
+All checks passed!
+# ended: 2026-11-26T15:13:14Z  exit: 0

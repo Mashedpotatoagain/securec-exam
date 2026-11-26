@@ -16,6 +16,10 @@
     B1  1 process   200 students signing in within 10 s
     B2  4 processes 500 students signing in within 15 s
     I1  4 processes 300 students, one API process killed for 20 s during the examination
+    S1  6 processes 500 students        S2  8 processes 500 students
+    S3  8 processes 500 students, all submitting at the same instant
+    S4  8 processes 500 students signing in within 15 s
+    S5  8 processes 500 students, one API process killed for 20 s
 
   Pass -RedisUrl to run with a real Redis server (required for the result to
   describe the production configuration: without it each dashboard sees only
@@ -44,7 +48,14 @@ $experiments = @(
   @{ Label = 'E8'; Processes = 4; Students = 500; Extra = @('--submit-window', '0') },
   @{ Label = 'B1'; Processes = 1; Students = 200; Extra = @('--ramp', '10') },
   @{ Label = 'B2'; Processes = 4; Students = 500; Extra = @('--ramp', '15') },
-  @{ Label = 'I1'; Processes = 4; Students = 300; Extra = @('--interrupt', 'api-1:40:20') }
+  @{ Label = 'I1'; Processes = 4; Students = 300; Extra = @('--interrupt', 'api-1:40:20') },
+  # Added after E7 and E8 showed that four processes do not carry 500 students on the
+  # measured hardware: the same load on more processes.
+  @{ Label = 'S1'; Processes = 6; Students = 500; Extra = @() },
+  @{ Label = 'S2'; Processes = 8; Students = 500; Extra = @() },
+  @{ Label = 'S3'; Processes = 8; Students = 500; Extra = @('--submit-window', '0') },
+  @{ Label = 'S4'; Processes = 8; Students = 500; Extra = @('--ramp', '15') },
+  @{ Label = 'S5'; Processes = 8; Students = 500; Extra = @('--interrupt', 'api-1:40:20') }
 )
 
 Push-Location $repo

@@ -145,6 +145,27 @@ MUTATIONS = [
         "INTERNAL_ERROR_X",
         "tests/test_readiness_findings.py::test_a_database_failure_is_answered_as_temporary_not_as_a_broken_request",
     ),
+    (
+        "a renewed token presented again with another retry key is a copied token",
+        "app/services/auth.py",
+        "    if not hmac.compare_digest(key_hash, record.rotation_key_hash):\n        return None\n",
+        "",
+        "tests/test_auth.py::test_a_renewed_token_presented_again_is_still_a_copied_token_unless_it_is_that_repeat",
+    ),
+    (
+        "a renewal is not a repeat once its replacement has been used",
+        "app/services/auth.py",
+        "    if replacement is None or replacement.revoked_at is not None:\n        return None\n",
+        "    if replacement is None:\n        return None\n",
+        "tests/test_auth.py::test_a_renewed_token_presented_again_is_still_a_copied_token_unless_it_is_that_repeat",
+    ),
+    (
+        "a renewal pair that never arrived is withdrawn when the renewal is repeated",
+        "app/services/auth.py",
+        "        undelivered.revoked_at = now\n",
+        "        pass\n",
+        "tests/test_auth.py::test_a_renewal_whose_answer_was_lost_can_be_repeated_by_the_same_client",
+    ),
 ]
 
 

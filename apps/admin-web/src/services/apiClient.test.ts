@@ -173,7 +173,7 @@ describe('token refresh', () => {
     const { client, tokens, to, storage } = setup(rotatingServer());
     await expect(client.get('/exams')).resolves.toEqual({ path: '/exams' });
     expect(to('/auth/refresh')).toHaveLength(1);
-    expect(to('/auth/refresh')[0]?.body).toEqual({ refresh_token: 'refresh-1' });
+    expect(to('/auth/refresh')[0]?.body).toEqual({ refresh_token: 'refresh-1', retry_key: expect.stringMatching(/^[0-9a-f]{48}$/) });
     expect(to('/exams').map((call) => call.authorization)).toEqual(['Bearer access-1', 'Bearer access-2']);
     expect(tokens.getAccessToken()).toBe('access-2');
     expect(storage.getItem('securec.admin.refresh')).toBe('refresh-2');
@@ -201,7 +201,7 @@ describe('token refresh', () => {
     ]);
     // Exactly one refresh, made with the original single-use token.
     expect(to('/auth/refresh')).toHaveLength(1);
-    expect(to('/auth/refresh')[0]?.body).toEqual({ refresh_token: 'refresh-1' });
+    expect(to('/auth/refresh')[0]?.body).toEqual({ refresh_token: 'refresh-1', retry_key: expect.stringMatching(/^[0-9a-f]{48}$/) });
   });
 
   it('does not refresh again for a 401 that arrives after another request already refreshed', async () => {
@@ -264,6 +264,31 @@ describe('token refresh', () => {
     await expect(client.get('/exams')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
     expect(onSignedOut).not.toHaveBeenCalled();
     expect(tokens.getRefreshToken()).toBe('refresh-1');
+  });
+
+  it('repeats a renewal whose answer was lost with the same key, and uses a new key for the next renewal', async () => {
+    // The server may have replaced the refresh token although its answer never arrived. The key
+    // lets it tell this client's repeat from a copied token, which would end the session.
+    const server = rotatingServer();
+    let lost = true;
+    const { client, to, tokens } = setup(async (call) => {
+      if (call.path === '/auth/refresh' && lost) {
+        lost = false;
+        throw new TypeError('Failed to fetch');
+      }
+      return server(call);
+    });
+    await expect(client.get('/exams')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+    await expect(client.get('/exams')).resolves.toEqual({ path: '/exams' });
+    const renewals = to('/auth/refresh').map((call) => call.body as { refresh_token: string; retry_key: string });
+    expect(renewals).toHaveLength(2);
+    expect(renewals[1]).toEqual(renewals[0]);
+    expect(tokens.getRefreshToken()).toBe('refresh-2');
+
+    await client.refresh();
+    const next = to('/auth/refresh')[2]?.body as { refresh_token: string; retry_key: string };
+    expect(next.refresh_token).toBe('refresh-2');
+    expect(next.retry_key).not.toBe(renewals[0]?.retry_key);
   });
 
   it('does not sign out for a 401 about the request itself, such as a wrong current password', async () => {

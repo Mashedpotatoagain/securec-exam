@@ -1849,6 +1849,19 @@
             "minLength": 20,
             "title": "Refresh Token",
             "type": "string"
+          },
+          "retry_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Key"
           }
         },
         "required": [

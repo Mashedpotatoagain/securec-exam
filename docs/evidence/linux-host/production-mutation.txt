@@ -1,0 +1,14 @@
+# suite: production-mutation
+# host: iiitg-HP-Z840-Workstation  os: Ubuntu 24.04.5 LTS  kernel: 7.0.0-38-generic
+# python: Python 3.12.3  gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# directory: src
+# command: /home/iiitg/securec/venv/bin/python tests/production/mutation_check.py
+# began: 2026-11-26T15:26:14Z
+
+CAUGHT a locked row is read again after the wait (populate_existing)   [1 failed, 42 deselected in 9.64s]
+CAUGHT row locks do not block inserts that refer to the row (FOR NO KEY UPDATE)   [1 failed, 42 deselected, 1 error in 10.20s]
+CAUGHT a student's joins queue on the registration row   [1 failed, 42 deselected, 1 error in 9.43s]
+CAUGHT a compile takes the session lock, like a save   [1 failed, 42 deselected, 1 error in 8.34s]
+
+4/4 mutations caught
+# ended: 2026-11-26T15:26:55Z  exit: 0

@@ -34,6 +34,8 @@ class CredentialLoginIn(BaseModel):
 
 class RefreshIn(BaseModel):
     refresh_token: str = Field(min_length=20, max_length=200)
+    # Chosen by the client for one renewal and sent again if it has to repeat that renewal.
+    retry_key: str | None = Field(default=None, min_length=16, max_length=128)
 
 
 class ChangePasswordIn(BaseModel):
@@ -60,7 +62,7 @@ def credential_login(body: CredentialLoginIn, request: Request, db: Session = De
 
 @router.post("/refresh", summary="Exchange a refresh token for new tokens")
 def refresh(body: RefreshIn, db: Session = Depends(get_db)):
-    return ok(auth.refresh(db, body.refresh_token))
+    return ok(auth.refresh(db, body.refresh_token, body.retry_key))
 
 
 @router.post("/logout", summary="Revoke a refresh token and its family")
