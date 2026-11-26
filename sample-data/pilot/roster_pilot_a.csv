@@ -1,0 +1,11 @@
+roll_number,name,email,group,section,department,semester,registration_number,extra_time_minutes
+PA001,Synthetic Participant A01,pa001@example.edu,A1,1,Pilot,1,SYN-A-001,
+PA002,Synthetic Participant A02,pa002@example.edu,A1,1,Pilot,1,SYN-A-002,
+PA003,Synthetic Participant A03,pa003@example.edu,A1,1,Pilot,1,SYN-A-003,
+PA004,Synthetic Participant A04,pa004@example.edu,A1,1,Pilot,1,SYN-A-004,
+PA005,Synthetic Participant A05,pa005@example.edu,A1,1,Pilot,1,SYN-A-005,
+PA006,Synthetic Participant A06,pa006@example.edu,A1,1,Pilot,1,SYN-A-006,
+PA007,Synthetic Participant A07,pa007@example.edu,A1,1,Pilot,1,SYN-A-007,
+PA008,Synthetic Participant A08,pa008@example.edu,A1,1,Pilot,1,SYN-A-008,
+PA009,Synthetic Participant A09,pa009@example.edu,A1,1,Pilot,1,SYN-A-009,
+PA010,Synthetic Participant A10,pa010@example.edu,A1,1,Pilot,1,SYN-A-010,

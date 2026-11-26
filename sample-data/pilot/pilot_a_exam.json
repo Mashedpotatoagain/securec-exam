@@ -1,0 +1,78 @@
+{
+  "course": { "code": "PILOT101", "name": "Programming in C: pilot examinations", "semester": "Pilot" },
+  "examination": {
+    "name": "Pilot A (non-graded)",
+    "duration_minutes": 30,
+    "compiler_standard": "c17",
+    "is_mock": true,
+    "policy_preset": "STANDARD"
+  },
+  "questions": [
+    {
+      "title": "Sum of multiples of 3 or 5",
+      "topic": "Loops",
+      "marks": 10,
+      "body": "Read a positive integer n and print the sum of all integers from 1 to n (inclusive) that are divisible by 3 or by 5.\n\nA number divisible by both is counted once.",
+      "input_format": "A single integer n.",
+      "output_format": "One line containing the sum.",
+      "constraints_text": "1 <= n <= 10000",
+      "starter_code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n\n    return 0;\n}\n",
+      "solution_file": "a1_sum_multiples.c",
+      "samples": [
+        { "stdin": "10\n", "expected_stdout": "33\n", "explanation": "3 + 5 + 6 + 9 + 10 = 33" },
+        { "stdin": "15\n", "expected_stdout": "60\n", "explanation": "15 is divisible by both 3 and 5 and is counted once." }
+      ],
+      "hidden": [
+        { "stdin": "1\n", "expected_stdout": "0\n" },
+        { "stdin": "2\n", "expected_stdout": "0\n" },
+        { "stdin": "5\n", "expected_stdout": "8\n" },
+        { "stdin": "100\n", "expected_stdout": "2418\n" },
+        { "stdin": "10000\n", "expected_stdout": "23341668\n" }
+      ]
+    },
+    {
+      "title": "Count elements above the average",
+      "topic": "Arrays",
+      "marks": 10,
+      "body": "Read n integers and print how many of them are strictly greater than the average of all n values.\n\nThe average need not be a whole number: for the values 1 and 2 the average is 1.5, so one value is above it.",
+      "input_format": "The first line contains n. The second line contains n integers separated by spaces.",
+      "output_format": "One line containing the count.",
+      "constraints_text": "1 <= n <= 100\n-1000 <= each element <= 1000",
+      "starter_code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    int a[100];\n    scanf(\"%d\", &n);\n    for (int i = 0; i < n; i++) {\n        scanf(\"%d\", &a[i]);\n    }\n\n    return 0;\n}\n",
+      "solution_file": "a2_above_average.c",
+      "samples": [
+        { "stdin": "5\n1 2 3 4 5\n", "expected_stdout": "2\n", "explanation": "The average is 3; the values 4 and 5 are above it." },
+        { "stdin": "2\n1 2\n", "expected_stdout": "1\n", "explanation": "The average is 1.5; only 2 is above it." }
+      ],
+      "hidden": [
+        { "stdin": "1\n7\n", "expected_stdout": "0\n" },
+        { "stdin": "4\n5 5 5 5\n", "expected_stdout": "0\n" },
+        { "stdin": "2\n-1 -2\n", "expected_stdout": "1\n" },
+        { "stdin": "3\n-1 -1 0\n", "expected_stdout": "1\n" },
+        { "stdin": "6\n1000 -1000 0 0 0 1\n", "expected_stdout": "2\n" }
+      ]
+    },
+    {
+      "title": "Count vowels and consonants",
+      "topic": "Strings",
+      "marks": 10,
+      "body": "Read one line of text. Count the vowels (a, e, i, o, u, in either case) and the consonants (every other letter of the English alphabet, in either case). Characters that are not letters are ignored.\n\nPrint the two counts on one line separated by one space: first the vowels, then the consonants.",
+      "input_format": "One line of at most 200 characters.",
+      "output_format": "One line: the number of vowels, one space, the number of consonants.",
+      "constraints_text": "The line contains printable ASCII characters only.",
+      "starter_code": "#include <stdio.h>\n#include <ctype.h>\n\nint main(void) {\n    char line[256];\n    if (!fgets(line, sizeof line, stdin)) {\n        line[0] = '\\0';\n    }\n\n    return 0;\n}\n",
+      "solution_file": "a3_vowels_consonants.c",
+      "samples": [
+        { "stdin": "Hello, World!\n", "expected_stdout": "3 7\n", "explanation": "Vowels: e, o, o. Consonants: H, l, l, W, r, l, d." },
+        { "stdin": "AEIOU xyz\n", "expected_stdout": "5 3\n", "explanation": "" }
+      ],
+      "hidden": [
+        { "stdin": "\n", "expected_stdout": "0 0\n" },
+        { "stdin": "12345 !?\n", "expected_stdout": "0 0\n" },
+        { "stdin": "rhythm\n", "expected_stdout": "0 6\n" },
+        { "stdin": "Programming in C\n", "expected_stdout": "4 10\n" },
+        { "stdin": "The quick brown fox jumps over the lazy dog\n", "expected_stdout": "11 24\n" }
+      ]
+    }
+  ]
+}
