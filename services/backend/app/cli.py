@@ -4,6 +4,7 @@
     python -m app.cli create-admin --email admin@college.edu --name "Ada Admin"
     python -m app.cli check-config
     python -m app.cli export-openapi ../../docs/openapi.json
+    python -m app.cli import-questions --exam <examination id> --file paper.json
     python -m app.cli seed-demo            (demonstration mode only)
     python -m app.cli reset-demo --yes     (demonstration mode only)
 
@@ -304,6 +305,105 @@ def cmd_seed_demo(_args: argparse.Namespace) -> int:
     return 0
 
 
+def import_questions(exam_id: str, paper: dict[str, Any], source_name: str, append: bool = False) -> dict[str, int]:
+    """Add the questions and test cases of a paper file to an examination that has not started.
+
+    The file has the layout of ``sample-data/practice_exam.json``: a list of
+    ``questions``, each with ``samples`` and ``hidden`` test cases. Every value
+    passes the same validation as the questions API. Nothing is stored unless
+    the whole file is valid.
+    """
+    import uuid as uuid_module
+
+    from pydantic import ValidationError
+    from sqlalchemy import func
+
+    from app.api.v1.questions import QuestionIn, TestCaseIn
+    from app.services import audit
+
+    try:
+        exam_uuid = uuid_module.UUID(exam_id)
+    except ValueError as exc:
+        raise SystemExit(f"'{exam_id}' is not an examination id (see the examination's address in the portal).") from exc
+    questions = paper.get("questions")
+    if not isinstance(questions, list) or not questions:
+        raise SystemExit("The file has no 'questions' list.")
+
+    problems: list[str] = []
+    parsed: list[tuple[QuestionIn, list[TestCaseIn]]] = []
+    for number, raw in enumerate(questions, start=1):
+        label = f"question {number} ({str(raw.get('title', '?'))[:40]})"
+        try:
+            question = QuestionIn(**{k: v for k, v in raw.items() if k not in ("samples", "hidden", "position", "group_id")})
+        except ValidationError as exc:
+            problems += [f"{label}: {'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()]
+            continue
+        cases: list[TestCaseIn] = []
+        for kind, key in ((TestCaseKind.SAMPLE, "samples"), (TestCaseKind.HIDDEN, "hidden")):
+            for index, case in enumerate(raw.get(key) or [], start=1):
+                try:
+                    cases.append(TestCaseIn(
+                        kind=kind, stdin_text=case.get("stdin", ""), expected_stdout=case["expected_stdout"],
+                        explanation=case.get("explanation", ""),
+                        **{k: case[k] for k in ("match_mode", "cpu_time_ms", "memory_kb", "weight") if k in case},
+                    ))
+                except KeyError:
+                    problems.append(f"{label}: {key} case {index}: 'expected_stdout' is missing")
+                except ValidationError as exc:
+                    problems += [f"{label}: {key} case {index}: {e['msg']}" for e in exc.errors()]
+        if not any(c.kind == TestCaseKind.HIDDEN for c in cases):
+            problems.append(f"{label}: no hidden test case, so a submission could not be evaluated")
+        if question.limits:
+            problems += [f"{label}: limits: {p}" for p in policy_service.validate_limits(question.limits)]
+        parsed.append((question, cases))
+    if problems:
+        raise SystemExit("The file was not imported:\n  - " + "\n  - ".join(problems))
+
+    with session_scope() as db:
+        exam = db.get(Examination, exam_uuid)
+        if exam is None:
+            raise SystemExit("No examination has that id.")
+        if exam.status not in (ExamStatus.DRAFT.value, ExamStatus.PUBLISHED.value):
+            raise SystemExit(f"Questions can be imported only before the examination starts; this one is {exam.status}.")
+        existing = db.scalar(select(func.count()).select_from(ExaminationQuestion).where(ExaminationQuestion.exam_id == exam.id)) or 0
+        if existing and not append:
+            raise SystemExit(
+                f"The examination already has {existing} question(s). Nothing was imported. "
+                "Use --append to add these after them."
+            )
+        position = db.scalar(select(func.max(ExaminationQuestion.position)).where(ExaminationQuestion.exam_id == exam.id)) or 0
+        case_count = 0
+        for question, cases in parsed:
+            position += 1
+            row = ExaminationQuestion(exam_id=exam.id, **{**question.model_dump(exclude={"position"}), "position": position})
+            db.add(row)
+            db.flush()
+            for index, case in enumerate(cases, start=1):
+                db.add(TestCase(question_id=row.id, **{**case.model_dump(exclude={"position"}), "position": index,
+                                                       "kind": case.kind.value, "match_mode": case.match_mode.value}))
+                case_count += 1
+        audit.record(db, None, "question.import", "examination", exam.id, exam.id,
+                     {"questions": len(parsed), "test_cases": case_count, "file": source_name, "via": "command line"})
+        return {"questions": len(parsed), "test_cases": case_count, "marks": sum(q.marks for q, _ in parsed),
+                "examination_max_marks": exam.max_marks}
+
+
+def cmd_import_questions(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    try:
+        paper = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"Could not read {path}: {exc}", file=sys.stderr)
+        return 1
+    result = import_questions(args.exam, paper, path.name, append=args.append)
+    print(f"Imported {result['questions']} question(s) with {result['test_cases']} test case(s), {result['marks']} marks in total.")
+    if result["examination_max_marks"] != result["marks"] and not args.append:
+        print(f"Note: the examination's maximum marks are set to {result['examination_max_marks']}; "
+              "change that on the examination's Details tab if it should match.")
+    print("Check the Questions tab before publishing: hidden cases are visible there to instructors only.")
+    return 0
+
+
 def cmd_reset_demo(args: argparse.Namespace) -> int:
     _require_demo_mode()
     if not args.yes:
@@ -335,6 +435,11 @@ def main(argv: list[str] | None = None) -> int:
     export = commands.add_parser("export-openapi", help="Write the OpenAPI document to a file")
     export.add_argument("path")
     export.set_defaults(func=cmd_export_openapi)
+    paper = commands.add_parser("import-questions", help="Add the questions of a paper file to an examination that has not started")
+    paper.add_argument("--exam", required=True, help="Examination id (the identifier in the examination's portal address)")
+    paper.add_argument("--file", required=True, help="Paper file in the layout of sample-data/practice_exam.json")
+    paper.add_argument("--append", action="store_true", help="Add after the questions the examination already has")
+    paper.set_defaults(func=cmd_import_questions)
     commands.add_parser("seed-demo", help="Create demonstration data (demo mode only)").set_defaults(func=cmd_seed_demo)
     reset = commands.add_parser("reset-demo", help="Wipe the database and recreate demonstration data")
     reset.add_argument("--yes", action="store_true", help="Confirm the wipe")
