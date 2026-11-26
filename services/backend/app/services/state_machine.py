@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import conflict
 from app.core.util import utcnow
+from app.db import locked
 from app.enums import TERMINAL_STATES, ActorType, SessionState
 from app.models import ExaminationSession, SessionStateTransition
 from app.services.realtime import hub, session_topic
@@ -69,15 +70,10 @@ def can_transition(source: SessionState, target: SessionState, actor: ActorType)
 def lock_session(db: Session, session_id: uuid.UUID) -> ExaminationSession | None:
     """Load a session row under a write lock.
 
-    On PostgreSQL this is ``SELECT ... FOR UPDATE``; competing transactions wait
-    here, which is what makes submission and the deadline sweeper race-free.
+    On PostgreSQL competing transactions wait here, which is what makes
+    submission and the deadline sweeper race-free. See :func:`app.db.locked`.
     """
-    return db.scalar(
-        select(ExaminationSession)
-        .where(ExaminationSession.id == session_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
+    return db.scalar(locked(select(ExaminationSession).where(ExaminationSession.id == session_id)))
 
 
 def transition(

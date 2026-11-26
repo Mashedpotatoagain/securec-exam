@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ApiError, forbidden, unauthorized
 from app.core.util import as_utc, iso, normalise_code, utcnow
+from app.db import locked
 from app.enums import ExamStatus, Role
 from app.models import (
     Examination,
@@ -199,9 +200,7 @@ def login_credential(
 
     # Re-read under a row lock: binding the credential to a device must be
     # atomic, and the credential may have been reissued while it was checked.
-    matched = db.scalar(
-        select(ExaminationCandidate).where(ExaminationCandidate.id == verified[0]).with_for_update()
-    )
+    matched = db.scalar(locked(select(ExaminationCandidate).where(ExaminationCandidate.id == verified[0])))
     user = db.get(User, user_id)
     if matched is None or matched.credential_hash != verified[1] or user is None or not user.is_active:
         db.rollback()
@@ -234,9 +233,7 @@ def refresh(db: Session, refresh_token: str) -> dict[str, Any]:
     whole token family is revoked and the caller must sign in again.
     """
     record = db.scalar(
-        select(RefreshToken)
-        .where(RefreshToken.token_hash == hash_refresh_token(refresh_token))
-        .with_for_update()
+        locked(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token)))
     )
     invalid = unauthorized("REFRESH_INVALID", "The session has expired. Please sign in again.")
     if record is None:

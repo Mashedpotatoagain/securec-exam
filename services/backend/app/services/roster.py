@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.util import random_code, utcnow
+from app.db import locked
 from app.enums import Role
 from app.models import (
     CourseEnrollment,
@@ -323,7 +324,11 @@ def issue_credentials(
     for chunk in range(0, len(targets), 400):
         ids = [candidate_id for candidate_id, *_ in targets[chunk : chunk + 400]]
         for candidate in db.scalars(
-            select(ExaminationCandidate).where(ExaminationCandidate.id.in_(ids)).with_for_update()
+            locked(
+                select(ExaminationCandidate)
+                .where(ExaminationCandidate.id.in_(ids))
+                .order_by(ExaminationCandidate.id)
+            )
         ).all():
             candidate.credential_hash = hashed[candidate.id]
             candidate.credential_issued_at = now

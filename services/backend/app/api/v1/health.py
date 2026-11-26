@@ -55,11 +55,16 @@ def ready(db: Session = Depends(get_db)):
             checks["redis"] = "unavailable"
     else:
         checks["redis"] = "not-configured"
-    try:
-        workers = preflight.live_worker_count(db)
-        checks["execution_workers"] = "ok" if workers else "none-connected"
-    except Exception:
-        workers = 0
+    workers = 0
+    if checks["database"] == "ok":
+        try:
+            workers = preflight.live_worker_count(db)
+            checks["execution_workers"] = "ok" if workers else "none-connected"
+        except Exception:
+            checks["execution_workers"] = "unknown"
+    else:
+        # The worker list is in the database. Asking again would only wait for
+        # a second connection time-out before saying what is already known.
         checks["execution_workers"] = "unknown"
     # Saving and submitting work without workers, so only the database (and
     # Redis when configured) decide readiness.

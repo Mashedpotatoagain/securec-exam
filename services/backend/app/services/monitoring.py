@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.util import as_utc, iso, utcnow
-from app.db import session_factory
+from app.db import locked, session_factory
 from app.enums import (
     STARTED_STATES,
     ActorType,
@@ -376,7 +376,7 @@ def close_finished_exams(now: datetime | None = None) -> int:
     for exam_id in exam_ids:
         with factory() as db:
             try:
-                exam = db.scalar(select(Examination).where(Examination.id == exam_id).with_for_update())
+                exam = db.scalar(locked(select(Examination).where(Examination.id == exam_id)))
                 if exam is None or exam.status != ExamStatus.ACTIVE.value:
                     db.rollback()
                     continue

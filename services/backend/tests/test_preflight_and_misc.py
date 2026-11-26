@@ -335,7 +335,13 @@ def test_audit_log_redacts_secrets(world: World) -> None:
 def test_production_refuses_unsafe_configuration() -> None:
     from app.core.config import DEV_SECRET, DEV_WORKER_TOKEN
 
-    unsafe = Settings(env="production", _env_file=None, secret_key=DEV_SECRET, worker_token=DEV_WORKER_TOKEN)
+    # The database is named explicitly: when the suite itself runs on PostgreSQL
+    # the environment supplies a PostgreSQL URL, and the SQLite refusal would
+    # then (correctly) not be reported.
+    unsafe = Settings(
+        env="production", _env_file=None, secret_key=DEV_SECRET, worker_token=DEV_WORKER_TOKEN,
+        database_url="sqlite:///./unsafe.sqlite3",
+    )
     problems = "\n".join(unsafe.production_problems())
     for expected in ("SECRET_KEY", "WORKER_TOKEN", "PostgreSQL", "https", "REDIS_URL", "SERVE_INTERNAL_API"):
         assert expected in problems

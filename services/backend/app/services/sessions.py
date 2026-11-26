@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ApiError, conflict, forbidden, not_found
 from app.core.util import as_utc, iso, normalise_code, random_code, utcnow, version_tuple
+from app.db import locked
 from app.enums import (
     PRE_EXAM_STATES,
     STARTED_STATES,
@@ -168,10 +169,17 @@ def join(
             {"required": required, "current": app_version},
         )
 
+    # Two joins from one student can arrive together (a double click, a retry,
+    # two windows). The session row may not exist yet, and a row that does not
+    # exist cannot be locked, so they queue on the student's registration row
+    # instead; the second then finds the session the first created.
+    db.scalar(locked(select(ExaminationCandidate.id).where(ExaminationCandidate.id == candidate.id)))
     session = db.scalar(
-        select(ExaminationSession)
-        .where(ExaminationSession.exam_id == exam.id, ExaminationSession.user_id == user.id)
-        .with_for_update()
+        locked(
+            select(ExaminationSession).where(
+                ExaminationSession.exam_id == exam.id, ExaminationSession.user_id == user.id
+            )
+        )
     )
     now = utcnow()
     outcome: dict[str, Any] | None = None
@@ -394,10 +402,14 @@ def start_exam(db: Session, exam: Examination) -> int:
     exam.total_paused_seconds = 0
     assignment.assign_sets(db, exam)
     db.flush()
+    # Rows are always locked in the same order (by id), so two operations that
+    # each lock many sessions cannot wait on each other in a circle.
     waiting = db.scalars(
-        select(ExaminationSession)
-        .where(ExaminationSession.exam_id == exam.id, ExaminationSession.state == S.WAITING_ROOM.value)
-        .with_for_update()
+        locked(
+            select(ExaminationSession)
+            .where(ExaminationSession.exam_id == exam.id, ExaminationSession.state == S.WAITING_ROOM.value)
+            .order_by(ExaminationSession.id)
+        )
     ).all()
     for session in waiting:
         activate(db, exam, session, now, "examination started")
@@ -431,7 +443,7 @@ def recompute_deadlines(db: Session, exam: Examination, user_id: uuid.UUID | Non
     if user_id is not None:
         stmt = stmt.where(ExaminationSession.user_id == user_id)
     changed = 0
-    for session in db.scalars(stmt.with_for_update()).all():
+    for session in db.scalars(locked(stmt.order_by(ExaminationSession.id))).all():
         candidate = db.get(ExaminationCandidate, session.candidate_id)
         if candidate is None:
             continue
@@ -456,7 +468,11 @@ def end_exam(db: Session, exam: Examination, reason: str, cancelled: bool = Fals
     now = utcnow()
     counts = {"auto_submitted": 0, "expired": 0, "cancelled": 0}
     sessions = db.scalars(
-        select(ExaminationSession).where(ExaminationSession.exam_id == exam.id).with_for_update()
+        locked(
+            select(ExaminationSession)
+            .where(ExaminationSession.exam_id == exam.id)
+            .order_by(ExaminationSession.id)
+        )
     ).all()
     for session in sessions:
         state = S(session.state)

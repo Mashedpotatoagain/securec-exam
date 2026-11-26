@@ -1,0 +1,31 @@
+Backend suite on PostgreSQL after the fixes of this cycle.
+Environment: Windows 11 Pro 10.0.26200, Intel Core i7-12700T, 15.7 GB RAM; PostgreSQL 18.1 (EnterpriseDB zip binaries) on 127.0.0.1:54329; Python 3.13.5; SQLAlchemy 2.1.9; psycopg 3.3.9. Date: 2026-11-26.
+
+started 2026-11-26T15:11:55.0253805+05:30
+command: ..\..\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -rs --durations=5   (SECUREC_TEST_DATABASE_URL = PostgreSQL 18.1, database securec_test)
+........................................................................ [ 32%]
+...................s.................................................... [ 64%]
+..................................s..................................... [ 96%]
+.......                                                                  [100%]
+============================== warnings summary ===============================
+..\..\.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\Moawapang\CODE\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/test_migrations.py::test_postgres_migration_and_append_only_triggers
+tests/test_migrations.py::test_postgres_migration_and_append_only_triggers
+  D:\Moawapang\CODE\.venv\Lib\site-packages\alembic\config.py:604: DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting on spaces, commas, and colons for prepend_sys_path.  Consider adding path_separator=os to Alembic config.
+    util.warn_deprecated(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================= slowest 5 durations =============================
+3.55s call     tests/test_load_findings.py::test_many_more_simultaneous_requests_than_worker_threads_all_complete
+1.65s call     tests/test_migrations.py::test_postgres_migration_and_append_only_triggers
+1.44s setup    tests/test_monitoring.py::test_active_editing_time_cannot_exceed_elapsed_time
+1.44s setup    tests/test_security.py::test_expired_access_code_blocks_new_entries_only
+1.43s setup    tests/test_policy.py::test_strict_policy_suspends_ambiguous_focus_loss_instead_of_finalizing
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_migrations.py:29: covered by test_postgres_migration on PostgreSQL
+SKIPPED [1] tests\test_review_findings.py:249: SQLite stand-in only; PostgreSQL has real row locks
+221 passed, 2 skipped, 3 warnings in 301.69s (0:05:01)
+finished 2026-11-26T15:17:00.3424839+05:30 exit=0

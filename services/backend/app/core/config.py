@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     # internal listener, (N + 1) x that must stay below PostgreSQL's max_connections.
     db_pool_size: int = 10
     db_max_overflow: int = 10
+    # PostgreSQL only. Without a connection time-out the driver waits 130 s for a
+    # database that is down or unreachable, and every request thread waits with it.
+    db_connect_timeout_seconds: int = 5
+    # Longest wait for a row lock before the request is answered 503 (0 = wait for ever).
+    db_lock_timeout_seconds: int = 20
+    # A connection that sits inside a transaction doing nothing for this long is
+    # closed by the server, so a stuck request cannot hold a row lock for ever (0 = never).
+    db_idle_in_transaction_timeout_seconds: int = 120
     redis_url: str | None = None
 
     # Secrets

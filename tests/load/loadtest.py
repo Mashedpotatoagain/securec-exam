@@ -24,8 +24,15 @@ backend, not compiler speed.
 Results are printed and written to tests/load/results/<timestamp>.json.
 
 What this does and does not show is spelled out in docs/PERFORMANCE_REPORT.md.
-By default the database is a temporary SQLite file; pass --database-url to test
-against PostgreSQL, which is what production uses.
+By default the database is a temporary SQLite file and the server is one
+process. With --database-url pointing at PostgreSQL the server runs in the
+production layout (--api-processes N, a scheduler process and a separate worker
+listener), requests are spread over the API processes in turn, and after each
+level the database itself is asked whether it holds what clients were told
+("integrity" in the results). THE POSTGRESQL DATABASE NAMED IS EMPTIED.
+
+    .venv/Scripts/python.exe tests/load/loadtest.py --database-url <url> --api-processes 4 \
+        --students 500 --steady 120 --label E7
 """
 
 from __future__ import annotations
@@ -65,11 +72,25 @@ CHECKS = [
 SOURCE = '#include <stdio.h>\nint main(void){int a,b;scanf("%d %d",&a,&b);printf("%d\\n",a+b);return 0;}\n'
 
 
+TERMINAL_STATES = {"SUBMITTED", "AUTO_SUBMITTED", "AUTO_FINALIZED"}
+
+
 class Metrics:
     def __init__(self) -> None:
         self.latency: dict[str, list[float]] = defaultdict(list)
         self.errors: Counter[str] = Counter()
         self.counts: Counter[str] = Counter()
+        # What each client was told the server holds: (session, question) -> (revision number, sha256).
+        self.acknowledged: dict[tuple[str, str], tuple[int, str]] = {}
+        # When each student's receipt arrived, and when a dashboard first showed the session as finished.
+        self.receipt_at: dict[str, float] = {}
+        self.dashboard_at: dict[str, float] = {}
+        self.receipts: dict[str, str] = {}
+
+    def acknowledge(self, session_id: str, question: str, revision_no: int, digest: str) -> None:
+        held = self.acknowledged.get((session_id, question))
+        if held is None or revision_no > held[0]:
+            self.acknowledged[(session_id, question)] = (revision_no, digest)
 
     async def timed(self, name: str, request) -> httpx.Response | None:  # type: ignore[no-untyped-def]
         started = time.perf_counter()
@@ -105,39 +126,161 @@ def api(base: str) -> str:
     return f"{base}/api/v1"
 
 
-def start_server(port: int, database_url: str, log_path: Path) -> subprocess.Popen[bytes]:
-    env = {
-        **os.environ,
-        "SECUREC_ENV": "development",
-        "SECUREC_AUTO_CREATE_SCHEMA": "1",
-        "SECUREC_DATABASE_URL": database_url,
-        "SECUREC_RUN_SCHEDULER": "1",
-        "SECUREC_SERVE_INTERNAL_API": "1",
-        "SECUREC_WORKER_TOKEN": WORKER_TOKEN,
-        "SECUREC_ALLOWED_EMAIL_DOMAINS": "",
-        # One address stands in for a whole class here, so the per-address limits are lifted.
-        "SECUREC_LOGIN_RATE_PER_MINUTE": "1000000",
-        "SECUREC_API_RATE_PER_MINUTE": "1000000",
-        "SECUREC_LOG_LEVEL": "WARNING",
-        "SECUREC_REDIS_URL": "",
-    }
-    log = open(log_path, "wb")  # noqa: SIM115 - closed with the process
-    return subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
-        cwd=BACKEND, env=env, stdout=log, stderr=subprocess.STDOUT,
-    )
+class Servers:
+    """The server processes of one level.
+
+    ``single``: one process that is API, scheduler and worker listener at once,
+    which is how a developer runs it and how the SQLite results were measured.
+
+    ``production``: the layout of docker-compose.prod.yml without the reverse
+    proxy: N API processes with the scheduler off, one scheduler process, and
+    the worker listener (app.internal_main) in a process of its own. PostgreSQL
+    only; the schema is built by the Alembic migration.
+    """
+
+    def __init__(self, layout: str, port: int, database_url: str, redis_url: str, api_processes: int, work: Path) -> None:
+        self.layout = layout
+        self.database_url = database_url
+        self.redis_url = redis_url
+        self.work = work
+        self.postgres = database_url.startswith("postgresql")
+        self.processes: dict[str, subprocess.Popen[bytes]] = {}
+        self._spec: dict[str, tuple[str, int, dict[str, str]]] = {}
+        if layout == "single":
+            self.api_bases = [f"http://127.0.0.1:{port}"]
+            self.internal_base = self.api_bases[0]
+            self._spec["api-0"] = ("app.main:app", port, {"SECUREC_RUN_SCHEDULER": "1", "SECUREC_SERVE_INTERNAL_API": "1"})
+        else:
+            if not self.postgres:
+                raise SystemExit("the production layout needs --database-url pointing at PostgreSQL")
+            self.api_bases = [f"http://127.0.0.1:{port + i}" for i in range(api_processes)]
+            for i in range(api_processes):
+                self._spec[f"api-{i}"] = ("app.main:app", port + i, {"SECUREC_RUN_SCHEDULER": "0", "SECUREC_SERVE_INTERNAL_API": "0"})
+            self._spec["scheduler"] = ("app.main:app", port + api_processes, {"SECUREC_RUN_SCHEDULER": "1", "SECUREC_SERVE_INTERNAL_API": "0"})
+            self._spec["internal"] = ("app.internal_main:app", port + api_processes + 1, {"SECUREC_RUN_SCHEDULER": "0", "SECUREC_SERVE_INTERNAL_API": "0"})
+            self.internal_base = f"http://127.0.0.1:{port + api_processes + 1}"
+
+    def env(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        return {
+            **os.environ,
+            "SECUREC_ENV": "development",
+            "SECUREC_AUTO_CREATE_SCHEMA": "0" if self.postgres else "1",
+            "SECUREC_DATABASE_URL": self.database_url,
+            "SECUREC_WORKER_TOKEN": WORKER_TOKEN,
+            "SECUREC_ALLOWED_EMAIL_DOMAINS": "",
+            # One address stands in for a whole class here, so the per-address limits are lifted.
+            "SECUREC_LOGIN_RATE_PER_MINUTE": "1000000",
+            "SECUREC_LOGIN_RATE_PER_ADDRESS_PER_MINUTE": "1000000",
+            "SECUREC_API_RATE_PER_MINUTE": "1000000",
+            "SECUREC_LOG_LEVEL": "WARNING",
+            "SECUREC_REDIS_URL": self.redis_url,
+            **(extra or {}),
+        }
+
+    def reset_database(self) -> None:
+        """PostgreSQL: empty the database and build the schema with the real migration."""
+        if not self.postgres:
+            return
+        from sqlalchemy import create_engine, text
+
+        engine = create_engine(self.database_url)
+        with engine.begin() as connection:
+            connection.execute(text("DROP SCHEMA public CASCADE"))
+            connection.execute(text("CREATE SCHEMA public"))
+        engine.dispose()
+        done = subprocess.run([sys.executable, "-m", "app.cli", "migrate"], cwd=BACKEND, env=self.env(), capture_output=True, text=True)
+        if done.returncode != 0:
+            raise RuntimeError(done.stdout + done.stderr)
+
+    def spawn(self, name: str) -> None:
+        module, port, extra = self._spec[name]
+        log = open(self.work / f"{name}.log", "ab")  # noqa: SIM115 - closed with the process
+        self.processes[name] = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", module, "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
+            cwd=BACKEND, env=self.env(extra), stdout=log, stderr=subprocess.STDOUT,
+        )
+
+    def start(self) -> None:
+        self.reset_database()
+        for name in self._spec:
+            self.spawn(name)
+        for base in self.api_bases:
+            wait_ready(f"{api(base)}/health")
+        if self.layout == "production":
+            wait_ready(f"{self.internal_base}/internal/health")
+
+    def kill(self, name: str) -> None:
+        stop_tree(self.processes[name])
+
+    def stop(self) -> None:
+        for process in self.processes.values():
+            stop_tree(process)
+
+    def trees(self) -> list[psutil.Process]:
+        found: list[psutil.Process] = []
+        for process in self.processes.values():
+            try:
+                found.extend(process_tree(psutil.Process(process.pid)))
+            except psutil.Error:
+                pass
+        return found
+
+    def log_text(self) -> str:
+        parts = []
+        for name in self._spec:
+            try:
+                parts.append((self.work / f"{name}.log").read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                pass
+        return "\n".join(parts)
 
 
-def wait_ready(base: str, timeout: float = 60) -> None:
+class Balancer:
+    """Sends each request to the next API process in turn, as the reverse proxy does.
+
+    A process that refuses the connection is skipped and the request goes to
+    the next one (nginx: ``proxy_next_upstream error``); the request had not
+    been sent, so trying elsewhere is safe.
+    """
+
+    def __init__(self, bases: list[str], timeout: float, limits: httpx.Limits) -> None:
+        self.clients = [httpx.AsyncClient(base_url=api(base), timeout=timeout, limits=limits) for base in bases]
+        self._turn = 0
+        self.skipped = 0
+
+    async def request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        for attempt in range(len(self.clients)):
+            client = self.clients[self._turn % len(self.clients)]
+            self._turn += 1
+            try:
+                return await client.request(method, path, **kwargs)
+            except httpx.ConnectError:
+                self.skipped += 1
+                if attempt == len(self.clients) - 1:
+                    raise
+        raise RuntimeError("unreachable")
+
+    def post(self, path: str, **kwargs: Any) -> Any:
+        return self.request("POST", path, **kwargs)
+
+    def get(self, path: str, **kwargs: Any) -> Any:
+        return self.request("GET", path, **kwargs)
+
+    async def aclose(self) -> None:
+        for client in self.clients:
+            await client.aclose()
+
+
+def wait_ready(address: str, timeout: float = 90) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            if httpx.get(f"{api(base)}/health", timeout=2).status_code == 200:
+            if httpx.get(address, timeout=2).status_code == 200:
                 return
         except httpx.HTTPError:
             pass
         time.sleep(0.5)
-    raise RuntimeError("the server did not start")
+    raise RuntimeError(f"the server did not start: {address}")
 
 
 def prepare(base: str, database_url: str, students: int) -> dict[str, Any]:
@@ -179,8 +322,9 @@ def prepare(base: str, database_url: str, students: int) -> dict[str, Any]:
 
 
 async def student(
-    index: int, roll: str, credential: str, base: str, setup: dict[str, Any], metrics: Metrics,
-    client: httpx.AsyncClient, ramp: float, started: asyncio.Event, steady_seconds: float, rng: random.Random,
+    index: int, roll: str, credential: str, setup: dict[str, Any], metrics: Metrics,
+    client: Balancer, ramp: float, started: asyncio.Event, steady_seconds: float, rng: random.Random,
+    submit_window: float = 10.0,
 ) -> None:
     await asyncio.sleep(rng.uniform(0, ramp))
     instance = secrets.token_hex(12)
@@ -221,12 +365,14 @@ async def student(
     async def compile_once() -> None:
         question = rng.choice(questions)
         revision[question] += 1
+        sent = (revision[question], sha(sources[question]))
         accepted_at = time.perf_counter()
         response = await metrics.timed("run_request", client.post("/run", headers=headers, json={
             "session_id": session_id, "question_id": question, "source": sources[question],
             "revision_no": revision[question], "mode": "SAMPLES", "client_request_id": secrets.token_hex(12)}))
         if response is None or response.status_code != 202:
             return
+        metrics.acknowledge(session_id, question, *sent)  # a run saves the source first
         job_id = response.json()["data"]["job_id"]
         for _ in range(120):
             await asyncio.sleep(0.7)
@@ -247,11 +393,13 @@ async def student(
             edits += 1
             revision[question] += 1
             sources[question] = SOURCE + f"/* edit {edits} by {roll} */\n"
+            sent = (revision[question], sha(sources[question]))
             response = await metrics.timed("autosave", client.post(f"/sessions/{session_id}/revisions", headers=headers, json={"items": [{
                 "question_id": question, "revision_no": revision[question], "source": sources[question], "sha256": sha(sources[question])}]}))
             metrics.counts["autosave_attempts"] += 1
             if response is not None and response.status_code == 200 and response.json()["data"]["acks"][0]["status"] in ("STORED", "DUPLICATE", "UNCHANGED"):
                 metrics.counts["autosave_acknowledged"] += 1
+                metrics.acknowledge(session_id, question, *sent)
         if rng.random() < 0.02:
             await metrics.timed("event", client.post(f"/sessions/{session_id}/events", headers=headers, json={"events": [{
                 "client_event_id": secrets.token_hex(12), "category": "UNUSUAL_CODE_INSERTION", "occurred_at": datetime.now(UTC).isoformat(),
@@ -263,13 +411,17 @@ async def student(
 
     if compile_task is not None:
         await compile_task
-    await asyncio.sleep(rng.uniform(0, 10))  # the submission rush
+    await asyncio.sleep(rng.uniform(0, submit_window))  # the submission rush
     final = [{"question_id": q, "revision_no": revision[q] + 1, "source": sources[q], "sha256": sha(sources[q])} for q in questions]
     metrics.counts["submit_attempts"] += 1
     response = await metrics.timed("final_submit", client.post(f"/sessions/{session_id}/submit", headers=headers, json={
         "idempotency_key": secrets.token_hex(16), "final_sources": final}))
     if response is not None and response.status_code == 200 and response.json()["data"].get("receipt_code"):
         metrics.counts["submit_confirmed"] += 1
+        metrics.receipt_at[session_id] = time.perf_counter()
+        metrics.receipts[session_id] = response.json()["data"]["receipt_code"]
+        for q in questions:
+            metrics.acknowledge(session_id, q, revision[q] + 1, sha(sources[q]))
 
 
 async def simulated_worker(worker_id: str, base: str, service_ms: int, stop: asyncio.Event, metrics: Metrics) -> None:
@@ -307,6 +459,12 @@ async def invigilator(base: str, exam_id: str, token: str, stop: asyncio.Event, 
                     continue
                 metrics.counts["ws_messages"] += 1
                 metrics.counts["ws_bytes"] += len(raw)
+                # When did a dashboard first show a session as finished?
+                if '"sessions"' in raw[:40] or '"snapshot"' in raw[:40]:
+                    arrived = time.perf_counter()
+                    for item in json.loads(raw).get("items", []):
+                        if item.get("state") in TERMINAL_STATES:
+                            metrics.dashboard_at.setdefault(item["id"], arrived)
     except Exception as exc:
         metrics.errors[f"websocket:{type(exc).__name__}"] += 1
 
@@ -336,20 +494,73 @@ def stop_tree(process: subprocess.Popen[bytes]) -> None:
         process.kill()
 
 
-async def sample_resources(process: psutil.Process, stop: asyncio.Event, samples: dict[str, list[float]]) -> None:
-    tree = process_tree(process)
-    for item in tree:
-        item.cpu_percent(None)
+async def sample_resources(servers: Servers, stop: asyncio.Event, samples: dict[str, list[float]]) -> None:
+    """Once a second: CPU and memory of the server processes, and, on PostgreSQL, of the database."""
+    known: dict[int, psutil.Process] = {}
+    database: dict[int, psutil.Process] = {}
+    engine = None
+    if servers.postgres:
+        from sqlalchemy import create_engine, text
+
+        engine = create_engine(servers.database_url, pool_size=1, max_overflow=0)
+        activity = text(
+            "select count(*), count(*) filter (where state = 'active'), count(*) filter (where wait_event_type = 'Lock') "
+            "from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()"
+        )
+
+    def refresh() -> None:
+        for item in servers.trees():
+            if item.pid not in known:
+                known[item.pid] = item
+                _cpu(item)
+        if servers.postgres:
+            for item in psutil.process_iter(["name"]):
+                if (item.info["name"] or "").lower() in ("postgres.exe", "postgres") and item.pid not in database:
+                    database[item.pid] = item
+                    _cpu(item)
+
+    def connections() -> tuple[int, int, int]:
+        with engine.connect() as connection:  # type: ignore[union-attr]
+            total, active, waiting = connection.execute(activity).one()
+            return int(total), int(active), int(waiting)
+
+    refresh()
     psutil.cpu_percent(None)
+    tick = 0
     while not stop.is_set():
         await asyncio.sleep(1)
-        try:
-            samples["server_cpu_percent_of_one_core"].append(sum(item.cpu_percent(None) for item in tree))
-            samples["server_rss_mb"].append(sum(item.memory_info().rss for item in tree) / 1e6)
-            samples["system_cpu_percent"].append(psutil.cpu_percent(None))
-            samples["system_memory_percent"].append(psutil.virtual_memory().percent)
-        except psutil.Error:
-            return
+        tick += 1
+        if tick % 3 == 0:
+            refresh()  # database back ends come and go; a restarted server process is a new process
+        samples["server_cpu_percent_of_one_core"].append(sum(_cpu(item) for item in known.values()))
+        samples["server_rss_mb"].append(sum(_rss(item) for item in known.values()) / 1e6)
+        samples["system_cpu_percent"].append(psutil.cpu_percent(None))
+        samples["system_memory_percent"].append(psutil.virtual_memory().percent)
+        if engine is not None:
+            samples["database_cpu_percent_of_one_core"].append(sum(_cpu(item) for item in database.values()))
+            try:
+                total, active, waiting = await asyncio.to_thread(connections)
+                samples["database_connections"].append(total)
+                samples["database_active_queries"].append(active)
+                samples["database_lock_waits"].append(waiting)
+            except Exception:  # noqa: BLE001 - sampling must never stop the run
+                pass
+    if engine is not None:
+        engine.dispose()
+
+
+def _cpu(process: psutil.Process) -> float:
+    try:
+        return process.cpu_percent(None)
+    except psutil.Error:
+        return 0.0
+
+
+def _rss(process: psutil.Process) -> float:
+    try:
+        return float(process.memory_info().rss)
+    except psutil.Error:
+        return 0.0
 
 
 def arrival_window(students: int, requested: float | None) -> float:
@@ -362,8 +573,82 @@ def arrival_window(students: int, requested: float | None) -> float:
     return float(requested) if requested is not None else max(15.0, students * 0.3)
 
 
-async def run_level(base: str, setup: dict[str, Any], students: int, steady: float, workers: int, service_ms: int,
-                    invigilators: int, server: psutil.Process, seed: int, requested_ramp: float | None = None) -> dict[str, Any]:
+def verify_integrity(database_url: str, exam_id: str, metrics: Metrics) -> dict[str, Any]:
+    """Ask the database itself whether it holds what the clients were told it holds.
+
+    This is the check behind "no acknowledged revision lost, no submission
+    lost, no duplicates": it does not go through the API under test.
+    """
+    if not database_url.startswith("postgresql"):
+        return {"checked": False, "reason": "implemented for PostgreSQL only"}
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(database_url)
+    exam = {"e": exam_id}
+    with engine.connect() as connection:
+        duplicate_sessions = connection.execute(text(
+            "select count(*) from (select user_id from examination_sessions where exam_id = cast(:e as uuid) "
+            "group by user_id having count(*) > 1) d"), exam).scalar()
+        submissions = {
+            str(session_id): (count, receipt)
+            for session_id, count, receipt in connection.execute(text(
+                "select session_id, count(*), max(receipt_code) filter (where is_current) from submissions "
+                "where exam_id = cast(:e as uuid) group by session_id"), exam)
+        }
+        latest = {
+            (str(session_id), str(question_id)): digest
+            for session_id, question_id, digest in connection.execute(text(
+                "select distinct on (r.session_id, r.question_id) r.session_id, r.question_id, r.sha256 from code_revisions r "
+                "join examination_sessions s on s.id = r.session_id where s.exam_id = cast(:e as uuid) and not r.quarantined "
+                "order by r.session_id, r.question_id, r.revision_no desc"), exam)
+        }
+        files = {
+            (str(session_id), str(question_id)): digest
+            for session_id, question_id, digest in connection.execute(text(
+                "select s.session_id, f.question_id, f.sha256 from submission_files f join submissions s on s.id = f.submission_id "
+                "where s.exam_id = cast(:e as uuid) and s.is_current"), exam)
+        }
+        revisions_held = connection.execute(text(
+            "select count(*) from code_revisions r join examination_sessions s on s.id = r.session_id "
+            "where s.exam_id = cast(:e as uuid)"), exam).scalar()
+    engine.dispose()
+
+    lost = [key for key, (_, digest) in metrics.acknowledged.items() if latest.get(key) != digest]
+    confirmed = set(metrics.receipts)
+    return {
+        "checked": True,
+        "unauthorised_duplicate_sessions": int(duplicate_sessions or 0),
+        "duplicate_finalised_submissions": sum(1 for count, _ in submissions.values() if count > 1),
+        "confirmed_submissions_missing": sum(1 for session in confirmed if session not in submissions),
+        "receipts_that_differ": sum(1 for session in confirmed if session in submissions and submissions[session][1] != metrics.receipts[session]),
+        "acknowledged_latest_revisions_checked": len(metrics.acknowledged),
+        "acknowledged_revisions_lost": len(lost),
+        "submitted_files_that_differ": sum(
+            1 for (session, question), (_, digest) in metrics.acknowledged.items()
+            if session in confirmed and files.get((session, question)) != digest),
+        "revisions_held": int(revisions_held or 0),
+        "sessions_with_a_submission": len(submissions),
+    }
+
+
+async def interrupt(servers: Servers, started: asyncio.Event, name: str, after: float, duration: float, record: dict[str, Any]) -> None:
+    """Kill one server process during the examination and start it again."""
+    await started.wait()
+    await asyncio.sleep(after)
+    record.update({"process": name, "killed_after_s": after, "down_for_s": duration})
+    servers.kill(name)
+    await asyncio.sleep(duration)
+    began = time.perf_counter()
+    servers.spawn(name)
+    _, port, _ = servers._spec[name]
+    path = "/internal/health" if name == "internal" else "/api/v1/health"
+    await asyncio.to_thread(wait_ready, f"http://127.0.0.1:{port}{path}")
+    record["ready_again_after_s"] = round(time.perf_counter() - began, 1)
+
+
+async def run_level(servers: Servers, setup: dict[str, Any], students: int, steady: float, workers: int, service_ms: int,
+                    invigilators: int, seed: int, requested_ramp: float | None = None, submit_window: float = 10.0,
+                    interruption: tuple[str, float, float] | None = None) -> dict[str, Any]:
     metrics = Metrics()
     stop = asyncio.Event()
     started = asyncio.Event()
@@ -371,15 +656,23 @@ async def run_level(base: str, setup: dict[str, Any], students: int, steady: flo
     ramp = arrival_window(students, requested_ramp)
     token = setup["staff"]["Authorization"].split(" ", 1)[1]
     limits = httpx.Limits(max_connections=students + 100, max_keepalive_connections=students + 100)
-    background = [asyncio.create_task(sample_resources(server, stop, samples))]
-    background += [asyncio.create_task(simulated_worker(f"sim-{i}", base, service_ms, stop, metrics)) for i in range(workers)]
-    background += [asyncio.create_task(invigilator(base, setup["exam_id"], token, stop, metrics)) for _ in range(invigilators)]
+    api_count = len(servers.api_bases)
+    interrupted: dict[str, Any] = {}
+    background = [asyncio.create_task(sample_resources(servers, stop, samples))]
+    background += [asyncio.create_task(simulated_worker(f"sim-{i}", servers.internal_base, service_ms, stop, metrics)) for i in range(workers)]
+    # Dashboards are spread over the API processes, as connections through a proxy would be.
+    background += [asyncio.create_task(invigilator(servers.api_bases[i % api_count], setup["exam_id"], token, stop, metrics))
+                   for i in range(invigilators)]
+    if interruption is not None:
+        background.append(asyncio.create_task(interrupt(servers, started, *interruption, interrupted)))
     wall_started = time.monotonic()
 
-    async with httpx.AsyncClient(base_url=api(base), timeout=60, limits=limits) as client:
+    client = Balancer(servers.api_bases, timeout=60, limits=limits)
+    try:
         rolls = sorted(setup["credentials"])
         tasks = [
-            asyncio.create_task(student(i, roll, setup["credentials"][roll], base, setup, metrics, client, ramp, started, steady, random.Random(seed + i)))
+            asyncio.create_task(student(i, roll, setup["credentials"][roll], setup, metrics, client, ramp, started, steady,
+                                        random.Random(seed + i), submit_window))
             for i, roll in enumerate(rolls)
         ]
         # Start once everyone has had time to arrive, as an instructor would.
@@ -393,7 +686,7 @@ async def run_level(base: str, setup: dict[str, Any], students: int, steady: flo
             admitted = response.json()["data"].get("admitted")
         started.set()
         await asyncio.gather(*tasks)
-        # Let post-submission evaluation jobs drain, then ask the server what it holds.
+        # Let dashboards catch up and post-submission evaluation jobs drain, then ask the server what it holds.
         await asyncio.sleep(5)
         overview: dict[str, Any] = {}
         submissions = None
@@ -402,20 +695,30 @@ async def run_level(base: str, setup: dict[str, Any], students: int, steady: flo
             submissions = (await client.get(f"/exams/{setup['exam_id']}/submissions", headers=setup["staff"], params={"page_size": 1})).json()["meta"]["total"]
         except Exception as exc:
             metrics.errors[f"final_readback:{type(exc).__name__}"] += 1
+    finally:
+        await client.aclose()
 
     stop.set()
     await asyncio.gather(*background, return_exceptions=True)
+
+    # From the receipt reaching the student to a dashboard showing the session as finished.
+    shown = [s for s in metrics.receipt_at if s in metrics.dashboard_at]
+    for session in shown:
+        metrics.latency["dashboard_shows_submission"].append(max(0.0, metrics.dashboard_at[session] - metrics.receipt_at[session]) * 1000)
 
     def stats(values: list[float]) -> dict[str, float]:
         return {"mean": round(statistics.fmean(values), 1), "max": round(max(values), 1)} if values else {}
 
     counts = metrics.counts
     attempts = max(1, counts["autosave_attempts"])
+    wall = time.monotonic() - wall_started
+    busy = counts["worker_jobs"] * service_ms / 1000
     return {
         "students": students,
         "steady_seconds": steady,
         "ramp_seconds": ramp,
-        "wall_seconds": round(time.monotonic() - wall_started, 1),
+        "submit_window_seconds": submit_window,
+        "wall_seconds": round(wall, 1),
         "admitted_at_start": admitted,
         "entered_waiting_room": counts["students_in_waiting_room"],
         "failed_entry": counts["students_failed_entry"],
@@ -426,24 +729,30 @@ async def run_level(base: str, setup: dict[str, Any], students: int, steady: flo
                        "success_rate": round(counts["submit_confirmed"] / max(1, counts["submit_attempts"]), 5),
                        "server_sessions_submitted": overview.get("submitted"), "server_submission_files": submissions},
         "compile": {"jobs_completed": counts["job_COMPLETED"], "jobs_failed": counts["job_FAILED"], "worker_jobs_served": counts["worker_jobs"],
-                    "simulated_workers": workers, "simulated_service_ms": service_ms},
+                    "simulated_workers": workers, "simulated_service_ms": service_ms,
+                    # Share of the workers' time spent on jobs over the whole run (simulated service time only).
+                    "simulated_worker_utilisation": round(busy / max(1.0, workers * steady), 3)},
         "websocket": {"connections": invigilators, "messages": counts["ws_messages"], "megabytes": round(counts["ws_bytes"] / 1e6, 2),
                       "dropped_or_failed": sum(v for k, v in metrics.errors.items() if k.startswith("websocket"))},
+        "dashboard": {"submissions_confirmed": len(metrics.receipt_at), "seen_finished_on_a_dashboard": len(shown),
+                      "note": "" if api_count == 1 or servers.redis_url else
+                      "without Redis a dashboard sees only what its own API process handled; coverage and latency here are not the production figure"},
+        "requests_retried_on_another_process": client.skipped,
+        "interruption": interrupted or None,
+        "integrity": verify_integrity(servers.database_url, setup["exam_id"], metrics),
         "latency_ms": metrics.summary(),
         "errors": dict(metrics.errors),
-        "requests_total": sum(len(v) for k, v in metrics.latency.items() if k != "compile_turnaround"),
+        "requests_total": sum(len(v) for k, v in metrics.latency.items() if k not in ("compile_turnaround", "dashboard_shows_submission")),
         "resources": {name: stats(values) for name, values in samples.items()},
     }
 
 
-def server_log_summary(path: Path) -> dict[str, int]:
-    """Count the server-side problems worth knowing about. The server logs at WARNING and above."""
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return {}
+def server_log_summary(text: str) -> dict[str, int]:
+    """Count the server-side problems worth knowing about. The servers log at WARNING and above."""
     return {
         "database_is_locked": text.count("database is locked"),
+        "deadlocks": text.count("deadlock detected"),
+        "database_unavailable": text.count("database unavailable on"),
         "tracebacks": text.count("Traceback (most recent call last)"),
         "lines": len(text.splitlines()),
     }
@@ -463,58 +772,83 @@ def main() -> int:
     parser.add_argument("--students", default="50", help="comma-separated levels, for example 50,100,200,500")
     parser.add_argument("--steady", type=float, default=60, help="seconds of steady-state activity per level")
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--database-url", default="", help="default: a temporary SQLite file per level")
+    parser.add_argument("--database-url", default="", help="default: a temporary SQLite file per level. A PostgreSQL database named here is EMPTIED")
+    parser.add_argument("--api-processes", type=int, default=1, help="API processes (PostgreSQL only; uses the production layout)")
+    parser.add_argument("--layout", choices=["auto", "single", "production"], default="auto",
+                        help="auto: production layout on PostgreSQL, a single process on SQLite")
+    parser.add_argument("--redis-url", default="", help="a real Redis server shared by the processes (default: none)")
     parser.add_argument("--workers", type=int, default=4, help="simulated execution workers")
     parser.add_argument("--service-ms", type=int, default=300, help="simulated compile-and-run time per job")
     parser.add_argument("--invigilators", type=int, default=3, help="monitoring WebSocket connections")
     parser.add_argument("--seed", type=int, default=20261125)
     parser.add_argument("--ramp", type=float, default=None,
                         help="seconds over which students arrive (default: 0.3 s per student, at least 15 s)")
+    parser.add_argument("--submit-window", type=float, default=10.0,
+                        help="seconds over which the final submissions are spread (0 = all at the same instant)")
+    parser.add_argument("--interrupt", default="", help="kill a server process mid-run and restart it: NAME:AFTER_SECONDS:DOWN_SECONDS, "
+                        "for example api-1:30:20 (names: api-0.., scheduler, internal)")
+    parser.add_argument("--label", default="", help="name of the experiment, stored with the results")
     args = parser.parse_args()
 
-    base = f"http://127.0.0.1:{args.port}"
+    postgres = args.database_url.startswith("postgresql")
+    layout = args.layout if args.layout != "auto" else ("production" if postgres else "single")
+    interruption = None
+    if args.interrupt:
+        name, after, down = args.interrupt.split(":")
+        interruption = (name, float(after), float(down))
     results: dict[str, Any] = {
-        "started_at": datetime.now(UTC).isoformat(), "machine": machine(),
-        "configuration": {"server_processes": 1, "database": "postgresql" if args.database_url.startswith("postgresql") else "sqlite (temporary file)",
-                          "redis": False, "workers": "simulated", "client_and_server_on_same_machine": True},
+        "label": args.label, "started_at": datetime.now(UTC).isoformat(), "machine": machine(),
+        "configuration": {
+            "layout": layout,
+            "server_processes": {"api": args.api_processes, "scheduler": 1, "worker_listener": 1} if layout == "production" else 1,
+            "database": "postgresql" if postgres else "sqlite (temporary file)",
+            "redis": bool(args.redis_url), "workers": "simulated", "client_and_server_on_same_machine": True,
+        },
         "levels": [],
     }
     for level in [int(value) for value in args.students.split(",")]:
         work = Path(tempfile.mkdtemp(prefix="securec-load-"))
         database_url = args.database_url or f"sqlite:///{(work / 'load.sqlite3').as_posix()}"
-        print(f"\n=== {level} students ===", flush=True)
-        process = start_server(args.port, database_url, work / "server.log")
+        print(f"\n=== {args.label + ': ' if args.label else ''}{level} students, {args.api_processes} API process(es), {layout} layout ===", flush=True)
+        servers = Servers(layout, args.port, database_url, args.redis_url, args.api_processes, work)
         try:
-            wait_ready(base)
+            servers.start()
             prepared = time.perf_counter()
-            setup = prepare(base, database_url, level)
+            setup = prepare(servers.api_bases[0], database_url, level)
             preparation_seconds = round(time.perf_counter() - prepared, 1)
-            outcome = asyncio.run(run_level(base, setup, level, args.steady, args.workers, args.service_ms, args.invigilators,
-                                            psutil.Process(process.pid), args.seed, args.ramp))
+            outcome = asyncio.run(run_level(servers, setup, level, args.steady, args.workers, args.service_ms, args.invigilators,
+                                            args.seed, args.ramp, args.submit_window, interruption))
             outcome["preparation_seconds"] = preparation_seconds
             if not args.database_url:
                 outcome["database_file_mb"] = round((work / "load.sqlite3").stat().st_size / 1e6, 1)
-            outcome["server_log"] = server_log_summary(work / "server.log")
+            outcome["server_log"] = server_log_summary(servers.log_text())
             results["levels"].append(outcome)
             lat = outcome["latency_ms"]
             print(f"  requests {outcome['requests_total']}  errors {sum(outcome['errors'].values())}  {outcome['errors'] or ''}")
             print(f"  server log: {outcome['server_log']}")
-            for name in ("heartbeat", "autosave", "final_submit", "login", "compile_turnaround"):
+            for name in ("login", "heartbeat", "autosave", "final_submit", "compile_turnaround", "dashboard_shows_submission"):
                 if name in lat:
-                    print(f"  {name:<20} p50 {lat[name]['p50_ms']:>8} ms   p95 {lat[name]['p95_ms']:>8} ms   max {lat[name]['max_ms']:>8} ms")
+                    print(f"  {name:<28} p50 {lat[name]['p50_ms']:>8} ms   p95 {lat[name]['p95_ms']:>8} ms   max {lat[name]['max_ms']:>8} ms")
+            resources = outcome["resources"]
             print(f"  autosave success {outcome['autosave']['success_rate']:.3%}   submission success {outcome['submission']['success_rate']:.3%}"
-                  f"   server CPU mean {outcome['resources'].get('server_cpu_percent_of_one_core', {}).get('mean')}% of one core", flush=True)
+                  f"   server CPU mean {resources.get('server_cpu_percent_of_one_core', {}).get('mean')}% of one core"
+                  f"   database CPU mean {resources.get('database_cpu_percent_of_one_core', {}).get('mean')}%")
+            print(f"  integrity: {outcome['integrity']}", flush=True)
+            if outcome["interruption"]:
+                print(f"  interruption: {outcome['interruption']}   retried elsewhere: {outcome['requests_retried_on_another_process']}", flush=True)
         except Exception as exc:
             # Record the failure and carry on: where the system stops coping is a result too.
             print(f"  LEVEL FAILED: {type(exc).__name__}: {exc}", flush=True)
             results["levels"].append({"students": level, "failed": f"{type(exc).__name__}: {exc}",
-                                      "server_log": server_log_summary(work / "server.log")})
+                                      "server_log": server_log_summary(servers.log_text())})
         finally:
-            stop_tree(process)
-            time.sleep(2)  # let the port be released before the next level
-    target = Path(__file__).resolve().parent / "results" / f"load-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.json"
+            servers.stop()
+            time.sleep(2)  # let the ports be released before the next level
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    name = f"load-{args.label + '-' if args.label else ''}{stamp}.json"
+    target = Path(__file__).resolve().parent / "results" / name
     target.parent.mkdir(exist_ok=True)
-    target.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    target.write_text(json.dumps(results, indent=2), encoding="utf-8", newline="\n")
     print(f"\nresults written to {target}")
     return 0
 

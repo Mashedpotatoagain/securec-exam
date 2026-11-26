@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ApiError, conflict, not_found, unavailable
 from app.core.util import as_utc, compress_text, iso, sha256_hex, utcnow
+from app.db import locked
 from app.enums import (
     CompileOutcome,
     ExamStatus,
@@ -84,17 +85,27 @@ def create_interactive_job(
     stdin_text: str = "",
     client_request_id: str | None = None,
 ) -> CompilationJob:
-    """Save the source as a revision, then queue a job for it."""
+    """Save the source as a revision, then queue a job for it.
+
+    The caller holds the session's row lock. The save is committed on its own
+    first, which releases that lock, so the lock is taken again before the job
+    is queued and everything decided before the commit is checked again.
+    """
     settings = get_settings()
-    if client_request_id:
-        existing = db.scalar(
+
+    def already_queued() -> CompilationJob | None:
+        if not client_request_id:
+            return None
+        return db.scalar(
             select(CompilationJob).where(
                 CompilationJob.user_id == session.user_id,
                 CompilationJob.client_request_id == client_request_id,
             )
         )
-        if existing is not None:
-            return existing
+
+    existing = already_queued()
+    if existing is not None:
+        return existing
 
     if session.state != SessionState.EXAM_ACTIVE.value:
         raise conflict("NOT_EDITABLE", "Compiling is available only while your examination is active", {"state": session.state})
@@ -120,6 +131,19 @@ def create_interactive_job(
     if ack["status"] == "REJECTED":
         raise ApiError(422, ack["reason"], "The source could not be saved", ack)
     db.commit()
+
+    # The commit released the session lock. Take it again: a retry of this very
+    # request, or the end of the examination, may have got in between.
+    relocked = db.scalar(locked(select(ExaminationSession).where(ExaminationSession.id == session.id)))
+    if relocked is None or relocked.state != SessionState.EXAM_ACTIVE.value:
+        raise conflict(
+            "NOT_EDITABLE", "Compiling is available only while your examination is active. Your code has been saved.",
+            {"state": relocked.state if relocked else None},
+        )
+    session = relocked
+    existing = already_queued()
+    if existing is not None:
+        return existing
 
     in_flight = db.scalar(
         select(CompilationJob.id).where(
@@ -176,11 +200,13 @@ def _test_cases_for(db: Session, job: CompilationJob) -> list[TestCase]:
 def claim_next(db: Session, worker_id: str) -> dict[str, Any] | None:
     """Claim the next queued job for ``worker_id``, or return ``None``."""
     job = db.scalar(
-        select(CompilationJob)
-        .where(CompilationJob.status == JobStatus.QUEUED.value)
-        .order_by(CompilationJob.priority, CompilationJob.created_at)
-        .limit(1)
-        .with_for_update(skip_locked=True)
+        locked(
+            select(CompilationJob)
+            .where(CompilationJob.status == JobStatus.QUEUED.value)
+            .order_by(CompilationJob.priority, CompilationJob.created_at)
+            .limit(1),
+            skip_locked=True,
+        )
     )
     if job is None:
         return None
@@ -219,7 +245,7 @@ def is_cancelled(db: Session, job_id: uuid.UUID) -> bool:
 
 def complete(db: Session, worker_id: str, job_id: uuid.UUID, result: dict[str, Any]) -> bool:
     """Store a worker's result. Returns ``False`` if the job was not this worker's."""
-    job = db.scalar(select(CompilationJob).where(CompilationJob.id == job_id).with_for_update())
+    job = db.scalar(locked(select(CompilationJob).where(CompilationJob.id == job_id)))
     if job is None or job.status != JobStatus.RUNNING.value or job.worker_id != worker_id:
         return False
     now = utcnow()
@@ -417,9 +443,12 @@ def reap(db: Session) -> dict[str, int]:
     counts = {"requeued": 0, "failed": 0}
     stale_before = now - timedelta(seconds=settings.job_running_timeout_seconds)
     stuck = db.scalars(
-        select(CompilationJob)
-        .where(CompilationJob.status == JobStatus.RUNNING.value, CompilationJob.claimed_at < stale_before)
-        .with_for_update(skip_locked=True)
+        locked(
+            select(CompilationJob).where(
+                CompilationJob.status == JobStatus.RUNNING.value, CompilationJob.claimed_at < stale_before
+            ),
+            skip_locked=True,
+        )
     ).all()
     for job in stuck:
         if job.attempts < settings.job_max_attempts and not job.cancel_requested:
@@ -433,13 +462,14 @@ def reap(db: Session) -> dict[str, int]:
     if preflight.live_worker_count(db) == 0:
         waiting_before = now - timedelta(seconds=settings.job_running_timeout_seconds)
         orphans = db.scalars(
-            select(CompilationJob)
-            .where(
-                CompilationJob.status == JobStatus.QUEUED.value,
-                CompilationJob.kind.in_(INTERACTIVE_KINDS),
-                CompilationJob.created_at < waiting_before,
+            locked(
+                select(CompilationJob).where(
+                    CompilationJob.status == JobStatus.QUEUED.value,
+                    CompilationJob.kind.in_(INTERACTIVE_KINDS),
+                    CompilationJob.created_at < waiting_before,
+                ),
+                skip_locked=True,
             )
-            .with_for_update(skip_locked=True)
         ).all()
         for job in orphans:
             _fail(db, job, "No execution worker is available")

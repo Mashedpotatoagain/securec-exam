@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ApiError, bad_request, forbidden
 from app.core.util import as_utc, sha256_hex, utcnow
+from app.db import locked
 from app.models import OidcLoginRequest, User
 from app.services import auth
 
@@ -184,7 +185,7 @@ def complete(db: Session, state: str, code: str) -> str:
     """Handle the provider callback. Returns the client URL to redirect to."""
     _require_enabled()
     settings = get_settings()
-    request = db.scalar(select(OidcLoginRequest).where(OidcLoginRequest.state == state).with_for_update())
+    request = db.scalar(locked(select(OidcLoginRequest).where(OidcLoginRequest.state == state)))
     now = utcnow()
     if request is None or request.handoff_hash is not None or (as_utc(request.expires_at) or now) < now:
         raise forbidden("OIDC_STATE_INVALID", "This sign-in attempt has expired. Start again.")
@@ -237,9 +238,7 @@ def exchange(db: Session, handoff_code: str, code_verifier: str) -> dict[str, An
     """Redeem a hand-off code. Requires the PKCE verifier that started the flow."""
     _require_enabled()
     request = db.scalar(
-        select(OidcLoginRequest)
-        .where(OidcLoginRequest.handoff_hash == sha256_hex(handoff_code))
-        .with_for_update()
+        locked(select(OidcLoginRequest).where(OidcLoginRequest.handoff_hash == sha256_hex(handoff_code)))
     )
     now = utcnow()
     invalid = forbidden("HANDOFF_INVALID", "This sign-in code is not valid. Start again.")

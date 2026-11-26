@@ -262,7 +262,9 @@ def question_status(
 
 
 def _start_job(db: Session, principal: Principal, body: ExecuteIn, kind: JobKind, stdin: str = "") -> CompilationJob:
-    session = sessions.get_owned_session(db, body.session_id, principal.id)
+    # Under the session's row lock, like an autosave: a compile stores a
+    # revision too, and must not race the save or its own retry.
+    session = sessions.lock_owned_session(db, body.session_id, principal.id)
     exam = sessions.get_exam(db, session.exam_id)
     return jobs.create_interactive_job(
         db, exam, session, body.question_id, kind, body.source, body.revision_no, stdin, body.client_request_id

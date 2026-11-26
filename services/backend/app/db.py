@@ -7,8 +7,9 @@ import threading
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, Select, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings, get_settings
@@ -131,13 +132,49 @@ def build_engine(settings: Settings) -> Engine:
         engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 20}, **options)
         _configure_sqlite(engine)
         return engine
+    connect_args: dict[str, object] = {}
+    if url.startswith("postgresql"):
+        connect_args["connect_timeout"] = max(2, settings.db_connect_timeout_seconds)
+        server_settings = []
+        if settings.db_lock_timeout_seconds > 0:
+            server_settings.append(f"-c lock_timeout={settings.db_lock_timeout_seconds * 1000}")
+        if settings.db_idle_in_transaction_timeout_seconds > 0:
+            server_settings.append(
+                f"-c idle_in_transaction_session_timeout={settings.db_idle_in_transaction_timeout_seconds * 1000}"
+            )
+        if server_settings:
+            connect_args["options"] = " ".join(server_settings)
     return create_engine(
         url,
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
         pool_pre_ping=True,
         pool_recycle=1800,
+        connect_args=connect_args,
     )
+
+
+def locked(statement: Select[Any], skip_locked: bool = False) -> Select[Any]:
+    """Make ``statement`` take a write lock on the rows it returns.
+
+    Use this for every read-then-write on a row that concurrent requests also
+    change (a session, an examination, a job, a candidate). Two details matter
+    on PostgreSQL, and neither can be seen on SQLite, which runs one
+    transaction at a time:
+
+    * The lock is ``FOR NO KEY UPDATE``, not ``FOR UPDATE``. Inserting a row
+      that refers to another (an event for a session, a submission for an
+      examination) takes a key-share lock on the row referred to. ``FOR
+      UPDATE`` conflicts with that, so "end the examination" (locks the
+      examination, then its sessions) and "submit" (locks one session, then
+      inserts rows referring to the examination) deadlocked. Nothing here ever
+      changes a primary key, so the weaker lock excludes exactly the writers
+      it should and none of the inserts.
+    * ``populate_existing`` overwrites an object this database session had
+      already loaded. Without it the row is locked but the object keeps the
+      values read before the wait, and a decision is taken on stale state.
+    """
+    return statement.with_for_update(key_share=True, skip_locked=skip_locked).execution_options(populate_existing=True)
 
 
 def get_engine() -> Engine:

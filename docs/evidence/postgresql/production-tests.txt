@@ -1,0 +1,81 @@
+tests/production on PostgreSQL (database securec_dev), followed by tests/production/mutation_check.py.
+Environment: Windows 11 Pro 10.0.26200, Intel Core i7-12700T, 15.7 GB RAM; PostgreSQL 18.1 (EnterpriseDB zip binaries) on 127.0.0.1:54329; Python 3.13.5; SQLAlchemy 2.1.9; psycopg 3.3.9. Date: 2026-11-26.
+
+started 2026-11-26T10:40:39.2062693+05:30
+command: .venv\Scripts\python.exe -m pytest tests/production --rootdir tests/production -p no:cacheprovider -v -rs --tb=short
+============================= test session starts =============================
+platform win32 -- Python 3.13.5, pytest-9.2.0, pluggy-1.7.0 -- D:\Moawapang\CODE\.venv\Scripts\python.exe
+rootdir: D:\Moawapang\CODE\tests\production
+plugins: anyio-4.16.0, platformdirs-4.14.8
+collecting ... collected 54 items
+
+tests\production\test_concurrency.py::test_simultaneous_first_joins_create_exactly_one_session[1-api-process] PASSED [  1%]
+tests\production\test_concurrency.py::test_one_credential_presented_by_two_devices_at_once_is_bound_to_one[1-api-process] PASSED [  3%]
+tests\production\test_concurrency.py::test_a_second_instance_cannot_take_over_a_session_in_use[1-api-process] PASSED [  5%]
+tests\production\test_concurrency.py::test_starting_the_examination_from_several_places_at_once_starts_it_once[1-api-process] PASSED [  7%]
+tests\production\test_concurrency.py::test_a_start_that_waited_behind_another_does_not_start_the_examination_again[1-api-process] PASSED [  9%]
+tests\production\test_concurrency.py::test_concurrent_saves_keep_every_acknowledged_revision[1-api-process] PASSED [ 11%]
+tests\production\test_concurrency.py::test_saving_and_running_the_same_revision_at_once[1-api-process] PASSED [ 12%]
+tests\production\test_concurrency.py::test_the_same_event_reported_several_times_at_once_is_recorded_once[1-api-process] PASSED [ 14%]
+tests\production\test_concurrency.py::test_simultaneous_final_submissions_produce_one_submission[1-api-process] PASSED [ 16%]
+tests\production\test_concurrency.py::test_submission_racing_staff_finalisation_and_the_end_of_the_examination[1-api-process] PASSED [ 18%]
+tests\production\test_concurrency.py::test_a_finalisation_that_waited_behind_another_does_not_finalise_again[1-api-process] PASSED [ 20%]
+tests\production\test_concurrency.py::test_the_deadline_sweeper_racing_manual_submission[1-api-process] PASSED [ 22%]
+tests\production\test_concurrency.py::test_each_queued_job_goes_to_exactly_one_worker[1-api-process] PASSED [ 24%]
+tests\production\test_concurrency.py::test_a_request_waits_for_a_row_lock_and_then_succeeds[1-api-process] PASSED [ 25%]
+tests\production\test_concurrency.py::test_the_migrated_schema_refuses_duplicates_and_changes_to_evidence[1-api-process] PASSED [ 27%]
+tests\production\test_concurrency.py::test_simultaneous_first_joins_create_exactly_one_session[2-api-processes] PASSED [ 29%]
+tests\production\test_concurrency.py::test_one_credential_presented_by_two_devices_at_once_is_bound_to_one[2-api-processes] PASSED [ 31%]
+tests\production\test_concurrency.py::test_a_second_instance_cannot_take_over_a_session_in_use[2-api-processes] PASSED [ 33%]
+tests\production\test_concurrency.py::test_starting_the_examination_from_several_places_at_once_starts_it_once[2-api-processes] PASSED [ 35%]
+tests\production\test_concurrency.py::test_a_start_that_waited_behind_another_does_not_start_the_examination_again[2-api-processes] PASSED [ 37%]
+tests\production\test_concurrency.py::test_concurrent_saves_keep_every_acknowledged_revision[2-api-processes] PASSED [ 38%]
+tests\production\test_concurrency.py::test_saving_and_running_the_same_revision_at_once[2-api-processes] PASSED [ 40%]
+tests\production\test_concurrency.py::test_the_same_event_reported_several_times_at_once_is_recorded_once[2-api-processes] PASSED [ 42%]
+tests\production\test_concurrency.py::test_simultaneous_final_submissions_produce_one_submission[2-api-processes] PASSED [ 44%]
+tests\production\test_concurrency.py::test_submission_racing_staff_finalisation_and_the_end_of_the_examination[2-api-processes] PASSED [ 46%]
+tests\production\test_concurrency.py::test_a_finalisation_that_waited_behind_another_does_not_finalise_again[2-api-processes] PASSED [ 48%]
+tests\production\test_concurrency.py::test_the_deadline_sweeper_racing_manual_submission[2-api-processes] PASSED [ 50%]
+tests\production\test_concurrency.py::test_each_queued_job_goes_to_exactly_one_worker[2-api-processes] PASSED [ 51%]
+tests\production\test_concurrency.py::test_a_request_waits_for_a_row_lock_and_then_succeeds[2-api-processes] PASSED [ 53%]
+tests\production\test_concurrency.py::test_the_migrated_schema_refuses_duplicates_and_changes_to_evidence[2-api-processes] PASSED [ 55%]
+tests\production\test_concurrency.py::test_simultaneous_first_joins_create_exactly_one_session[4-api-processes] PASSED [ 57%]
+tests\production\test_concurrency.py::test_one_credential_presented_by_two_devices_at_once_is_bound_to_one[4-api-processes] PASSED [ 59%]
+tests\production\test_concurrency.py::test_a_second_instance_cannot_take_over_a_session_in_use[4-api-processes] PASSED [ 61%]
+tests\production\test_concurrency.py::test_starting_the_examination_from_several_places_at_once_starts_it_once[4-api-processes] PASSED [ 62%]
+tests\production\test_concurrency.py::test_a_start_that_waited_behind_another_does_not_start_the_examination_again[4-api-processes] PASSED [ 64%]
+tests\production\test_concurrency.py::test_concurrent_saves_keep_every_acknowledged_revision[4-api-processes] PASSED [ 66%]
+tests\production\test_concurrency.py::test_saving_and_running_the_same_revision_at_once[4-api-processes] PASSED [ 68%]
+tests\production\test_concurrency.py::test_the_same_event_reported_several_times_at_once_is_recorded_once[4-api-processes] PASSED [ 70%]
+tests\production\test_concurrency.py::test_simultaneous_final_submissions_produce_one_submission[4-api-processes] PASSED [ 72%]
+tests\production\test_concurrency.py::test_submission_racing_staff_finalisation_and_the_end_of_the_examination[4-api-processes] PASSED [ 74%]
+tests\production\test_concurrency.py::test_a_finalisation_that_waited_behind_another_does_not_finalise_again[4-api-processes] PASSED [ 75%]
+tests\production\test_concurrency.py::test_the_deadline_sweeper_racing_manual_submission[4-api-processes] PASSED [ 77%]
+tests\production\test_concurrency.py::test_each_queued_job_goes_to_exactly_one_worker[4-api-processes] PASSED [ 79%]
+tests\production\test_concurrency.py::test_a_request_waits_for_a_row_lock_and_then_succeeds[4-api-processes] PASSED [ 81%]
+tests\production\test_concurrency.py::test_the_migrated_schema_refuses_duplicates_and_changes_to_evidence[4-api-processes] PASSED [ 83%]
+tests\production\test_recovery.py::test_the_database_restarting_loses_nothing_and_needs_no_application_restart PASSED [ 85%]
+tests\production\test_recovery.py::test_a_request_stuck_behind_a_row_lock_is_answered_instead_of_hanging PASSED [ 87%]
+tests\production\test_recovery.py::test_killed_application_processes_come_back_with_sessions_time_and_code_intact PASSED [ 88%]
+tests\production\test_recovery.py::test_a_backup_restores_to_an_identical_working_database PASSED [ 90%]
+tests\production\test_recovery.py::test_three_schedulers_finalise_each_session_once_at_a_real_deadline PASSED [ 92%]
+tests\production\test_redis.py::test_a_dashboard_on_one_process_sees_what_another_process_handled SKIPPED [ 94%]
+tests\production\test_redis.py::test_a_dashboard_sees_the_deadline_sweep_done_by_the_scheduler_process SKIPPED [ 96%]
+tests\production\test_redis.py::test_sign_in_attempts_are_counted_across_processes SKIPPED [ 98%]
+tests\production\test_redis.py::test_redis_going_away_does_not_stop_saving_or_submitting SKIPPED [100%]
+
+=========================== short test summary info ===========================
+SKIPPED [1] tests\production\test_redis.py:87: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+SKIPPED [1] tests\production\test_redis.py:106: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+SKIPPED [1] tests\production\test_redis.py:124: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+SKIPPED [1] tests\production\test_redis.py:136: Blocked by external requirements: needs SECUREC_TEST_REDIS_URL pointing at a real Redis server
+================== 50 passed, 4 skipped in 360.66s (0:06:00) ==================
+finished 2026-11-26T10:46:41.2514634+05:30 exit=0
+===== mutation check =====
+CAUGHT a locked row is read again after the wait (populate_existing)   [1 failed, 42 deselected in 9.54s]
+CAUGHT row locks do not block inserts that refer to the row (FOR NO KEY UPDATE)   [1 failed, 42 deselected, 1 error in 10.77s]
+CAUGHT a student's joins queue on the registration row   [1 failed, 42 deselected, 1 error in 9.04s]
+CAUGHT a compile takes the session lock, like a save   [1 failed, 42 deselected, 1 error in 9.27s]
+
+4/4 mutations caught
+mutation finished 2026-11-26T10:47:24.1746811+05:30 exit=0

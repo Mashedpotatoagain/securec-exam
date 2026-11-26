@@ -1,0 +1,38 @@
+Extract (summary and database error lines) of the first complete run of tests/production/test_concurrency.py on 1 and 2 API processes, BEFORE the locking fixes: 5 failed, 20 passed, 7 errors.
+Environment: Windows 11 Pro 10.0.26200, Intel Core i7-12700T, 15.7 GB RAM; PostgreSQL 18.1 (EnterpriseDB zip binaries) on 127.0.0.1:54329; Python 3.13.5; SQLAlchemy 2.1.9; psycopg 3.3.9. Date: 2026-11-26.
+
+started 2026-11-26T09:53:16.0422758+05:30
+      sqlalchemy.exc.IntegrityError: (psycopg.errors.UniqueViolation) duplicate key value violates unique constraint "uq_examination_sessions_exam_id"
+      DETAIL:  Key (exam_id, user_id)=(034435da-e7e4-485d-ba67-b0ff80c84312, 4892bb89-bc36-4456-a4b2-761fa0e17151) already exists.
+      [SQL: INSERT INTO examination_sessions (id, public_code, exam_id, user_id, candidate_id, group_id, state, client_instance_id, client_launch_id, platform, os_version, app_version, policy_acknowledged_at, preflight_passed_at, started_at, deadline_at, ended_at, termination_reason, suspended_reaso
+      [parameters: {'id': UUID('537bb14f-a7a9-4ecb-aaaa-ea1f25afe87b'), 'public_code': 'XN6RT4BA', 'exam_id': UUID('034435da-e7e4-485d-ba67-b0ff80c84312'), 'user_id': UUID('4892bb89-bc36-4456-a4b2-761fa0e17151'), 'candidate_id': UUID('3fe85a06-f156-42e5-97da-ad77ef00d5f5'), 'group_id': UUID('c9043ae
+      sqlalchemy.exc.IntegrityError: (psycopg.errors.UniqueViolation) duplicate key value violates unique constraint "uq_code_revisions_session_id"
+      DETAIL:  Key (session_id, question_id, revision_no)=(b17cf5bb-a484-41ad-b8d3-d4b7e08e817f, d01457ec-8912-4ab8-8732-c2091390d7f0, 1) already exists.
+      sqlalchemy.exc.OperationalError: (psycopg.errors.DeadlockDetected) deadlock detected
+      DETAIL:  Process 21384 waits for ShareLock on transaction 6241; blocked by process 9796.
+      CONTEXT:  while locking tuple (3,24) in relation "examination_sessions"
+      [SQL: SELECT examination_sessions.id, examination_sessions.public_code, examination_sessions.exam_id, examination_sessions.user_id, examination_sessions.candidate_id, examination_sessions.group_id, examination_sessions.state, examination_sessions.client_instance_id, examination_sessions.client
+      sqlalchemy.exc.OperationalError: (psycopg.errors.DeadlockDetected) deadlock detected
+      DETAIL:  Process 21384 waits for ShareLock on transaction 6241; blocked by process 9796.
+      CONTEXT:  while locking tuple (3,24) in relation "examination_sessions"
+      [SQL: SELECT examination_sessions.id, examination_sessions.public_code, examination_sessions.exam_id, examination_sessions.user_id, examination_sessions.candidate_id, examination_sessions.group_id, examination_sessions.state, examination_sessions.client_instance_id, examination_sessions.client
+      sqlalchemy.exc.IntegrityError: (psycopg.errors.UniqueViolation) duplicate key value violates unique constraint "uq_compilation_jobs_user_id"
+      DETAIL:  Key (user_id, client_request_id)=(1271a4b1-b53c-4c81-852a-1f0bc2910617, 61bbac8f213c8a8593d6fc34) already exists.
+      sqlalchemy.exc.IntegrityError: (psycopg.errors.UniqueViolation) duplicate key value violates unique constraint "uq_compilation_jobs_user_id"
+      DETAIL:  Key (user_id, client_request_id)=(1271a4b1-b53c-4c81-852a-1f0bc2910617, 61bbac8f213c8a8593d6fc34) already exists.
+      sqlalchemy.exc.IntegrityError: (psycopg.errors.UniqueViolation) duplicate key value violates unique constraint "uq_compilation_jobs_user_id"
+      DETAIL:  Key (user_id, client_request_id)=(1271a4b1-b53c-4c81-852a-1f0bc2910617, 61bbac8f213c8a8593d6fc34) already exists.
+FAILED tests\production\test_concurrency.py::test_simultaneous_first_joins_create_exactly_one_session[1-api-process]
+FAILED tests\production\test_concurrency.py::test_saving_and_running_the_same_revision_at_once[1-api-process]
+FAILED tests\production\test_concurrency.py::test_submission_racing_staff_finalisation_and_the_end_of_the_examination[1-api-process]
+FAILED tests\production\test_concurrency.py::test_saving_and_running_the_same_revision_at_once[2-api-processes]
+FAILED tests\production\test_concurrency.py::test_submission_racing_staff_finalisation_and_the_end_of_the_examination[2-api-processes]
+ERROR tests\production\test_concurrency.py::test_simultaneous_first_joins_create_exactly_one_session[1-api-process]
+ERROR tests\production\test_concurrency.py::test_saving_and_running_the_same_revision_at_once[1-api-process]
+ERROR tests\production\test_concurrency.py::test_submission_racing_staff_finalisation_and_the_end_of_the_examination[1-api-process]
+ERROR tests\production\test_concurrency.py::test_simultaneous_first_joins_create_exactly_one_session[2-api-processes]
+ERROR tests\production\test_concurrency.py::test_saving_and_running_the_same_revision_at_once[2-api-processes]
+ERROR tests\production\test_concurrency.py::test_submission_racing_staff_finalisation_and_the_end_of_the_examination[2-api-processes]
+ERROR tests\production\test_concurrency.py::test_the_migrated_schema_refuses_duplicates_and_changes_to_evidence[2-api-processes]
+5 failed, 20 passed, 13 deselected, 7 errors in 84.92s (0:01:24)
+finished 2026-11-26T09:54:42.0789158+05:30 exit=1

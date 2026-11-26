@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger("securec.errors")
@@ -103,6 +104,24 @@ def install_error_handlers(app: FastAPI) -> None:
             _body(request, code, str(exc.detail)),
             status_code=exc.status_code,
             headers=getattr(exc, "headers", None),
+        )
+
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(InterfaceError)
+    async def _database(request: Request, exc: Exception) -> JSONResponse:
+        """The database could not be reached, or gave up on this transaction.
+
+        That is a temporary condition (a restart, a fail-over, a lock that was
+        not granted), not a fault in the request. Answering 503 with
+        ``Retry-After`` tells the client to keep its work and try again, which
+        is what the student application does with a saved revision or a
+        submission; a 500 would read as "this request is broken".
+        """
+        log.exception("database unavailable on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            _body(request, "DATABASE_UNAVAILABLE", "The server is temporarily unable to save or load data. Try again shortly."),
+            status_code=503,
+            headers={"Retry-After": "5"},
         )
 
     @app.exception_handler(Exception)

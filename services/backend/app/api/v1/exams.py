@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.common import exam_out, paginate, policy_out, read_upload
 from app.core.errors import ApiError, bad_request, conflict, forbidden, not_found
 from app.core.util import iso, ok, random_code, utcnow
-from app.db import get_db
+from app.db import get_db, locked
 from app.enums import (
     AnnouncementKind,
     AssistanceStatus,
@@ -354,7 +354,9 @@ def regenerate_access_code(
 
 def _lifecycle(db: Session, principal: Principal, exam_id: uuid.UUID) -> Examination:
     exam_access(db, principal, exam_id, Cap.MANAGE_EXAM)
-    exam = db.scalar(select(Examination).where(Examination.id == exam_id).with_for_update())
+    # The access check has already loaded this examination. Take the lock and
+    # read it again: another request may have started or ended it meanwhile.
+    exam = db.scalar(locked(select(Examination).where(Examination.id == exam_id)))
     assert exam is not None
     return exam
 

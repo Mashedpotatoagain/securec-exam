@@ -116,19 +116,24 @@ def main() -> int:
     missed: list[str] = []
     for name, relative, old, new, test in MUTATIONS:
         path = BACKEND / relative
-        original = path.read_text(encoding="utf-8")
+        # Bytes in, the same bytes back: reading and writing as text would
+        # rewrite the file's line endings on Windows and leave it modified.
+        raw = path.read_bytes()
+        original = raw.decode("utf-8")
+        if "\r\n" in original:
+            old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
         if old not in original:
             print(f"STALE  {name}: the guard text was not found in {relative}; update this script")
             missed.append(name)
             continue
         try:
-            path.write_text(original.replace(old, new, 1), encoding="utf-8")
+            path.write_bytes(original.replace(old, new, 1).encode("utf-8"))
             run = subprocess.run(
                 [sys.executable, "-m", "pytest", test, "-x", "-q", "-p", "no:cacheprovider", "-W", "ignore::DeprecationWarning"],
                 cwd=BACKEND, capture_output=True, text=True,
             )
         finally:
-            path.write_text(original, encoding="utf-8")
+            path.write_bytes(raw)
         caught = run.returncode != 0
         print(f"{'CAUGHT' if caught else 'MISSED'} {name}")
         if not caught:
