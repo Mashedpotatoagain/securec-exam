@@ -125,9 +125,7 @@ def store_revisions(
             )
         )
         if existing is not None:
-            if existing.sha256 == checksum:
-                acks.append(_ack(item, "DUPLICATE", sha256=checksum, revision_id=str(existing.id)))
-            else:
+            if existing.sha256 != checksum:
                 newest = latest_revision(db, session.id, question_id, include_quarantined=True)
                 acks.append(
                     _ack(
@@ -137,6 +135,29 @@ def store_revisions(
                         latest_revision_no=newest.revision_no if newest else 0,
                     )
                 )
+            elif existing.quarantined and not quarantine:
+                # A copy that arrived while the session could not accept changes (after a
+                # restart, before an invigilator authorised it) and is now sent again,
+                # unchanged, by a session that can. The student could equally type this
+                # text now, so it counts from here on. Answering "already held" instead
+                # left it out of the submission: the client believed it was saved, and the
+                # server built the submission from the revision before it. Its origin is
+                # kept, so the record still shows how it first arrived.
+                existing.quarantined = False
+                db.flush()  # the submission is built by a query in this same transaction
+                changed = True
+                acks.append(
+                    _ack(
+                        item,
+                        "STORED",
+                        sha256=checksum,
+                        revision_id=str(existing.id),
+                        verified=existing.verified,
+                        server_received_at=iso(now),
+                    )
+                )
+            else:
+                acks.append(_ack(item, "DUPLICATE", sha256=checksum, revision_id=str(existing.id)))
             continue
 
         requested_origin = str(item.get("origin") or RevisionOrigin.ONLINE.value)

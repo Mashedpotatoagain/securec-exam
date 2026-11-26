@@ -24,4 +24,7 @@ known-first-party = ["worker"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q --strict-markers"
-markers = ["compiler: needs a C compiler on this machine"]
+markers = [
+    "compiler: needs a C compiler on this machine",
+    "isolate_host: needs Linux with isolate installed; validates the real sandbox (docs/SANDBOX_VALIDATION.md)",
+]

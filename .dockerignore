@@ -1,6 +1,10 @@
 # Keeps image builds small and free of local state and secrets.
 # The build context of every Dockerfile in infrastructure/docker is the repository root.
 #
+# A pattern without "**/" matches at the root of the context only, so anything
+# that can also appear inside a workspace (apps/admin-web is copied whole into
+# the portal's build stage) is written with "**/".
+#
 # STATUS: written but not used during development (no image was built).
 
 # Dependencies and build output are produced inside the images
@@ -24,20 +28,38 @@
 **/test-results
 **/playwright-report
 
-# Secrets and installation-specific files must never enter an image layer
-.env
-.env.*
-!.env.example
+# Secrets and installation-specific files must never enter an image layer.
+# "**/" matters here: Vite reads .env files in apps/admin-web at build time and
+# would bake any VITE_* value it finds into the published JavaScript.
+**/.env
+**/.env.*
+!**/.env.example
 **/*.pem
 **/*.key
 **/*.pfx
 **/*.p12
+**/*.crt
+**/*.cer
 infrastructure/nginx/certs
 infrastructure/deployment/worker-ca
 apps/student-desktop/provisioning/securec.config.json
 
+# Examination data and database dumps (the same fence as .gitignore)
+**/*.dump
+**/*.dump.partial
+**/*.sql.gz
+**/*.pgdump
+**/*credentials*.csv
+**/*credentials*.xlsx
+backups
+exports
+submissions
+private
+
 # Not needed by any image
 .git
 .github
+.claude
 docs
 tests
+scripts

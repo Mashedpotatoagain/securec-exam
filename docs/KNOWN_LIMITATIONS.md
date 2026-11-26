@@ -134,8 +134,10 @@ owns, and from the privacy constraints. They are design boundaries.
   how many test cases passed; marks are entered by an evaluator. There is no
   weighting of test cases or partial-credit formula.
 - **No question bank across examinations.** Questions belong to one
-  examination. Duplicate an examination's content by exporting and importing
-  through the API; there is no screen for it.
+  examination. A paper file can be loaded into an examination that has not
+  started with `python -m app.cli import-questions` (on the server, not in
+  the portal); there is no export of an examination's questions and no screen
+  for either.
 - **No email or other notification.** Credentials are shown once to the
   instructor for printing or distribution by their own means.
 - **No in-application chat.** Students raise a request for assistance; staff

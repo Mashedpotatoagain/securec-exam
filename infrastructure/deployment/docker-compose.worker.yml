@@ -34,8 +34,13 @@ services:
     image: securec/worker:0.1.0
     restart: unless-stopped
     # isolate needs to create namespaces and control groups. This is why the host is dedicated.
+    # The entry point refuses to start without a private cgroup namespace on cgroup v2:
+    # it moves the worker into a child control group and delegates another to isolate.
     privileged: true
     cgroup: private
+    # On "stop" the worker finishes the jobs it is running. Ten seconds, the
+    # default, is shorter than a compile followed by a run at the usual limits.
+    stop_grace_period: 1m
     # Program files live in memory and count against each program's memory limit.
     tmpfs:
       - /var/local/lib/isolate:size=1g,exec,mode=0755
@@ -57,9 +62,11 @@ services:
       SECUREC_WORKER_ID: ${SECUREC_WORKER_ID:-worker-1}
       # Optional: path inside the container of a PEM bundle used to verify the
       # internal API's certificate, for example /etc/securec/ca/internal-ca.pem.
-      # A key with no value is passed through only when it is set in .env, so
-      # the default (public certificate authorities) applies otherwise.
-      SECUREC_INTERNAL_CA_BUNDLE:
+      # Empty (the default) means the public certificate authorities; the worker
+      # treats an empty value exactly like an unset one (worker/config.py).
+      # This is an explicit substitution so that the value in .env reaches the
+      # container whatever shell Compose is started from.
+      SECUREC_INTERNAL_CA_BUNDLE: ${SECUREC_INTERNAL_CA_BUNDLE:-}
     # Program output is captured by the worker, never written to container logs.
     logging:
       driver: json-file

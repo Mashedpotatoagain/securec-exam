@@ -14,6 +14,18 @@
     admin-e2e      apps/admin-web (Playwright with headless Chromium; starts its own server)
     mutation       tests/security/mutation_check.py (removes guards and expects tests to fail;
                    edits backend source files in place for a few seconds each and restores them)
+    deployment-static  tests/deployment (reads the Compose, nginx and Docker files; runs nothing)
+    pilot-data     scripts/pilot/verify_pilot_data.py (pilot papers and rosters; compiles the
+                   reference solutions with the development compiler)
+    production     tests/production (real server processes on PostgreSQL; only when
+                   SECUREC_TEST_DATABASE_URL names a PostgreSQL test database, which is EMPTIED)
+    production-mutation  tests/production/mutation_check.py (same condition)
+
+  With SECUREC_TEST_DATABASE_URL set, the backend suite runs on that PostgreSQL
+  database too; without it, on SQLite. Run it both ways before a release:
+
+    pwsh scripts/setup/dev-postgres.ps1 -Action start
+    $env:SECUREC_TEST_DATABASE_URL = (pwsh scripts/setup/dev-postgres.ps1 -Action url)
 
   Suites run sequentially on purpose: the end-to-end suites start a server, a
   worker and the application.
@@ -49,6 +61,28 @@ Invoke-Suite 'admin-unit' 'apps\admin-web' { npx tsc --noEmit -p tsconfig.json; 
 Invoke-Suite 'desktop-e2e' 'apps\student-desktop' { npm run build; if ($LASTEXITCODE -eq 0) { npx playwright test } }
 Invoke-Suite 'admin-e2e' 'apps\admin-web' { npx playwright test }
 Invoke-Suite 'mutation' '.' { & $python tests/security/mutation_check.py }
+Invoke-Suite 'deployment-static' '.' {
+  # The shell-syntax checks need sh and bash. Git for Windows has both, but not on PowerShell's PATH.
+  $git = Get-Command git -ErrorAction SilentlyContinue
+  $saved = $env:PATH
+  if ($git -and -not (Get-Command bash -ErrorAction SilentlyContinue)) {
+    $root = Split-Path (Split-Path $git.Source)
+    foreach ($folder in 'bin', 'usr\bin') { if (Test-Path (Join-Path $root $folder)) { $env:PATH += ';' + (Join-Path $root $folder) } }
+  }
+  try { & $python -m pytest tests/deployment -p no:cacheprovider -q -rs } finally { $env:PATH = $saved }
+}
+Invoke-Suite 'pilot-data' '.' { & $python scripts/pilot/verify_pilot_data.py }
+
+# Real server processes on PostgreSQL. These empty the database named and restart
+# the local PostgreSQL instance, so they run last and only when asked for by
+# pointing SECUREC_TEST_DATABASE_URL at a PostgreSQL test database.
+if ("$env:SECUREC_TEST_DATABASE_URL" -like 'postgresql*') {
+  Invoke-Suite 'production' '.' { & $python -m pytest tests/production --rootdir tests/production -p no:cacheprovider -q -rs }
+  Invoke-Suite 'production-mutation' '.' { & $python tests/production/mutation_check.py }
+} else {
+  $results['production'] = 'not run (set SECUREC_TEST_DATABASE_URL to a PostgreSQL test database)'
+  $results['production-mutation'] = 'not run (same)'
+}
 
 Write-Host "`n===== summary =====" -ForegroundColor Cyan
 $results.GetEnumerator() | ForEach-Object { '{0,-14} {1}' -f $_.Key, $_.Value }

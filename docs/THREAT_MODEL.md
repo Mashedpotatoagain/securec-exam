@@ -39,7 +39,7 @@ Type: P = prevented, D = detected, A = accepted (documented limitation).
 | Switch to a browser or AI tool | D (P on macOS kiosk) | Focus loss with foreground-application classification on Windows, macOS and X11; unknown on Wayland |
 | Second monitor showing notes | D | Display count checked at preflight and on change |
 | Remote helper controlling the laptop | D, partial | Known remote-access processes are checked; an active RDP session is confirmed on Windows; other tools only as "running" |
-| Screen sharing to a helper | P partial, D partial | The window is excluded from capture on Windows 10 2004+ and macOS; sharing state itself cannot be verified |
+| Screen sharing to a helper | P partial, D partial | On Windows 10 2004+ the application asks the operating system to exclude the window from software capture (never observed on real hardware). On macOS the window is only marked as not shareable and the effect cannot be verified. Nothing on Linux. A camera, a capture device, a Remote Desktop client and a virtual-machine host are outside its reach. Sharing state itself cannot be verified |
 | Run the client inside a virtual machine with the host free | D | Guest indicators from the operating system; easily hidden by a technical student |
 | Patched client that does not report events | A | The client is untrusted. Server-side signals (heartbeats, revision growth) are advisory. Physical invigilation is the control |
 | Second phone, another person, hardware KVM, external camera | A | Out of reach of software. Physical invigilation and seating |

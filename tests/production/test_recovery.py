@@ -201,9 +201,12 @@ def test_killed_application_processes_come_back_with_sessions_time_and_code_inta
 
 # ----- backup and restore -------------------------------------------------------------
 
-# The same options as infrastructure/backup/backup.sh and restore.sh.
-DUMP_OPTIONS = ["--format=custom", "--no-owner", "--no-privileges"]
-RESTORE_OPTIONS = ["--no-owner", "--no-privileges", "--exit-on-error", "--single-transaction"]
+# infrastructure/backup/backup.sh and restore.sh have never run: they need the
+# container host. This test runs the same programs with the same options against
+# the local PostgreSQL, in the order the scripts use: dump to a stream, read the
+# whole dump back, restore into a scratch database, compare, exchange the names
+# in one transaction. If a script changes, change this to match (and the reverse).
+PSQL_OPTIONS = ["--no-psqlrc", "--quiet", "--tuples-only", "--no-align", "--set", "ON_ERROR_STOP=1"]
 
 
 def _fingerprint(url: str) -> dict[str, tuple[int, str]]:
@@ -225,11 +228,21 @@ def _fingerprint(url: str) -> dict[str, tuple[int, str]]:
 def test_a_backup_restores_to_an_identical_working_database(tmp_path: Path) -> None:
     url = database_url()
     env, connection_options = _connection_env(url)
-    source_name = make_url(url).database
-    restored_name = "securec_restore_check"
-    restored_url = make_url(url).set(database=restored_name).render_as_string(hide_password=False)
-    dump = tmp_path / "securec.dump"
-    admin = create_engine(make_url(url).set(database="postgres"), isolation_level="AUTOCOMMIT")
+    name = make_url(url).database
+    scratch = f"{name}_restore"
+    replaced = f"{name}_replaced_{time.strftime('%Y%m%dt%H%M%Sz', time.gmtime())}"
+    scratch_url = make_url(url).set(database=scratch).render_as_string(hide_password=False)
+    partial, dump = tmp_path / "securec-test.dump.partial", tmp_path / "securec-test.dump"
+
+    def psql(database: str, *commands: str, single_transaction: bool = False) -> str:
+        arguments = [_tool("psql"), *connection_options, "--dbname", database, *PSQL_OPTIONS]
+        if single_transaction:
+            arguments.append("--single-transaction")
+        for command in commands:
+            arguments += ["--command", command]
+        done = subprocess.run(arguments, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return done.stdout.strip()
 
     cluster = Cluster(url, api_processes=1).start()
     try:
@@ -245,34 +258,60 @@ def test_a_backup_restores_to_an_identical_working_database(tmp_path: Path) -> N
 
     restored: Cluster | None = None
     try:
-        done = subprocess.run([_tool("pg_dump"), *connection_options, *DUMP_OPTIONS, "--file", str(dump), source_name],
-                              env=env, capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr
-        assert dump.stat().st_size > 10_000
-        with admin.connect() as connection:
-            connection.execute(text(f"drop database if exists {restored_name}"))
-            connection.execute(text(f"create database {restored_name}"))
-        done = subprocess.run([_tool("pg_restore"), *connection_options, *RESTORE_OPTIONS, "--dbname", restored_name, str(dump)],
-                              env=env, capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr
+        # --- backup.sh ---
+        with open(partial, "wb") as out:
+            done = subprocess.run([_tool("pg_dump"), *connection_options, "--dbname", name, "--format", "custom", "--no-owner"],
+                                  env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.PIPE)
+        assert done.returncode == 0, done.stderr.decode(errors="replace")
+        assert partial.stat().st_size > 10_000
+        with open(partial, "rb") as source:  # the whole dump is read back, not just its table of contents
+            done = subprocess.run([_tool("pg_restore"), f"--file={os.devnull}"], env=env, stdin=source, capture_output=True)
+        assert done.returncode == 0, done.stderr.decode(errors="replace")
+        partial.rename(dump)
 
-        before, after = _fingerprint(url), _fingerprint(restored_url)
+        # --- restore.sh ---
+        assert psql("postgres", f"SELECT count(*) FROM pg_database WHERE datname = '{name}'") == "1"
+        assert psql(name, "SELECT to_regclass('public.examinations') IS NOT NULL") == "t"
+        # The script refuses at this point unless forced: an examination is running. This is the
+        # case that matters most, a restore during an examination, so the test goes on as forced.
+        assert psql(name, "SELECT count(*) FROM examinations WHERE status IN ('ACTIVE','PAUSED')") == "1"
+        psql("postgres", f"DROP DATABASE IF EXISTS {scratch} WITH (FORCE)")
+        psql("postgres", f"CREATE DATABASE {scratch} TEMPLATE template0")
+        with open(dump, "rb") as source:
+            done = subprocess.run([_tool("pg_restore"), *connection_options, "--dbname", scratch, "--no-owner", "--exit-on-error"],
+                                  env=env, stdin=source, capture_output=True)
+        assert done.returncode == 0, done.stderr.decode(errors="replace")
+        assert psql(scratch, "SELECT version_num FROM alembic_version") != ""
+
+        before, after = _fingerprint(url), _fingerprint(scratch_url)
         assert set(after) == set(before) and len(before) >= 37
         assert after == before  # every table: the same rows with the same content
         assert before["submissions"][0] == 2 and before["code_revisions"][0] >= 4 and before["audit_logs"][0] > 0
 
-        # The copy is not just data: constraints and the append-only rules came with it.
-        copy = create_engine(restored_url)
-        with pytest.raises(DBAPIError, match="append-only"), copy.begin() as connection:
+        # Exchange the names. Both renames happen or neither does.
+        psql(
+            "postgres",
+            f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity "
+            f"WHERE datname IN ('{name}', '{scratch}') AND pid <> pg_backend_pid()",
+            f"ALTER DATABASE {name} RENAME TO {replaced}",
+            f"ALTER DATABASE {scratch} RENAME TO {name}",
+            single_transaction=True,
+        )
+        assert psql("postgres", f"SELECT count(*) FROM pg_database WHERE datname IN ('{name}', '{replaced}', '{scratch}')") == "2"
+        assert psql(name, "SELECT count(*) FROM examinations WHERE status = 'ACTIVE'") == "1"
+
+        # What is now the live database is not just data: constraints and the append-only rules came with it.
+        live = create_engine(url)
+        with pytest.raises(DBAPIError, match="append-only"), live.begin() as connection:
             connection.execute(text("update audit_logs set action = 'tampered'"))
-        with copy.connect() as connection:
+        with live.connect() as connection:
             assert connection.execute(text(
                 "select count(*) from pg_indexes where indexname = 'uq_submissions_current_per_session'")).scalar() == 1
-            assert connection.execute(text("select count(*) from alembic_version")).scalar() == 1
-        copy.dispose()
+        live.dispose()
+        assert _fingerprint(url) == before
 
         # And the application runs on it: staff see the submissions, a student still writing carries on.
-        restored = Cluster(restored_url, api_processes=1).start(reset=False)
+        restored = Cluster(url, api_processes=1).start(reset=False)
         listed = restored.api.get(f"/exams/{setup['exam_id']}/submissions", headers=setup["staff"], params={"page_size": 50})
         # The table has one row per submitted file: two students, two questions each.
         assert listed.status_code == 200 and listed.json()["meta"]["total"] == 4
@@ -287,9 +326,10 @@ def test_a_backup_restores_to_an_identical_working_database(tmp_path: Path) -> N
     finally:
         if restored is not None:
             restored.stop()
-        with admin.connect() as connection:
-            connection.execute(text(f"drop database if exists {restored_name} with (force)"))
-        admin.dispose()
+        for leftover in (replaced, scratch):
+            subprocess.run([_tool("psql"), *connection_options, "--dbname", "postgres", *PSQL_OPTIONS,
+                            "--command", f"DROP DATABASE IF EXISTS {leftover} WITH (FORCE)"],
+                           env=env, stdin=subprocess.DEVNULL, capture_output=True)
 
 
 # ----- more than one scheduler --------------------------------------------------------

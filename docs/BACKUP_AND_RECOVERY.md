@@ -4,10 +4,15 @@ What to back up, how the provided scripts work, how to rehearse a restore, and w
 something fails during a live examination.
 
 > **Written but not run.** `infrastructure/backup/backup.sh` and `restore.sh` have never been
-> executed, and no PostgreSQL or Redis server was available during development. The recovery
-> behaviour of the application described in section 6 comes from the code and from automated tests
-> that ran on SQLite and a fake Redis on one machine; no outage has been rehearsed against a
-> deployed stack. Rehearse every procedure here before you depend on it.
+> executed against a container runtime or a database. Both were corrected after a review by reading
+> (`restore.sh` was rewritten; [DEPLOYMENT_VALIDATION.md](DEPLOYMENT_VALIDATION.md) lists what was
+> wrong), and sections 4 and 5 describe the scripts as they are now. Their shell logic has been
+> exercised only with stand-in commands in place of `docker`, which says nothing about PostgreSQL.
+> The recovery behaviour of the application described in section 6 comes from the code and from
+> automated tests that ran on SQLite and a fake Redis on one machine; no outage has been rehearsed
+> against a deployed stack. Rehearse every procedure here before you depend on it:
+> `scripts/deploy/validate-deployment.sh --allow-destructive` runs a backup and a restore with
+> synthetic records on a scratch host.
 
 Contents
 
@@ -83,16 +88,40 @@ RETENTION_DAYS=14 ./infrastructure/backup/backup.sh /srv/securec-backups
 
 Run it from the repository root on the server host, with the production stack up. It:
 
-1. runs `pg_dump` inside the `db` container (custom format, compressed, `--no-owner`) and writes
-   `securec-<UTC timestamp>.dump.partial` in the target directory;
-2. checks that the dump can be listed with `pg_restore --list`; a dump that cannot be listed is
-   discarded by the script stopping there;
-3. renames it to `securec-<UTC timestamp>.dump` and writes a `.sha256` file beside it;
-4. deletes dumps and checksum files in that directory older than `RETENTION_DAYS` (default 30).
+1. runs `pg_dump` inside the `db` container (custom format, which is compressed) and writes
+   `securec-<UTC timestamp>.dump.partial` in the target directory. If the script stops for any
+   reason, the partial file is removed;
+2. reads the **whole** dump back with `pg_restore --file=/dev/null`, which converts the archive to
+   SQL and discards the result. That reads and decompresses every data block, so a truncated or
+   damaged dump stops the script here. (Listing the archive with `pg_restore --list`, which an
+   earlier version did, reads only the table of contents at the front of the file.) This is still
+   not a restore: only the restore drill in section 5 proves that a dump can be restored;
+3. renames it to `securec-<UTC timestamp>.dump` and writes `securec-<UTC timestamp>.dump.sha256`
+   beside it. The checksum file names the dump without a directory, so the two files can be copied
+   to another host and still verify with `sha256sum --check`;
+4. only then deletes dumps, checksum files and stale partial files in that directory older than
+   `RETENTION_DAYS` (default 30). When a backup fails, nothing is deleted.
+
+The two database commands it runs, inside the `db` container through `docker compose exec -T db`:
+
+```sh
+pg_dump --username securec --dbname securec --format custom --no-owner   > securec-<time>.dump.partial
+pg_restore --file=/dev/null                                              < securec-<time>.dump.partial
+```
+
+(`--no-owner` has no effect on a custom-format archive; ownership is dropped by the same option of
+`pg_restore` at restore time. It is there so that both commands read alike.)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `RETENTION_DAYS` | `30` | Days to keep dumps. A whole number; anything else stops the script before it does anything |
+| `SECUREC_ENV_FILE` | `.env` | The Compose environment file |
+| `SECUREC_COMPOSE_FILE` | `infrastructure/deployment/docker-compose.prod.yml` | The Compose file |
+| `SECUREC_COMPOSE_PROJECT` | the `name:` in the Compose file | The Compose project; the validation script uses it to point the scripts at its own throw-away project |
 
 It takes no lock that blocks the application; `pg_dump` reads a consistent snapshot. It does add
-load, so measure how long a dump takes on your data before choosing an interval during
-examinations.
+load, and reading the dump back roughly doubles the time a backup takes, so measure how long a
+backup takes on your data before choosing an interval during examinations.
 
 Scheduling is yours to set up. An example cron entry, to adapt:
 
@@ -109,14 +138,78 @@ script exits non-zero. A backup job that fails silently is the common way to hav
 ./infrastructure/backup/restore.sh /srv/securec-backups/securec-20270115T101500Z.dump
 ```
 
-**It replaces the current database.** It:
+**It replaces the database the application uses.** Run it from the repository root on the server
+host. It never restores into the live database: it restores into a new, empty one and swaps the two
+names only when the restore has succeeded. Until that swap the current database is not touched, so
+a restore that fails (a damaged dump, a full disk, the wrong file) leaves the service as it was.
 
-1. verifies the checksum if the `.sha256` file is beside the dump (and warns if it is not);
-2. refuses to continue while any examination is `ACTIVE` or `PAUSED`, unless `FORCE=1` is set;
-3. asks you to type `RESTORE`;
-4. stops `api`, `scheduler` and `internal`, runs `pg_restore --clean --if-exists --no-owner
-   --exit-on-error`, starts the three services again, and runs `python -m app.cli migrate` so a dump
-   from an older version is brought to the current schema.
+Checks that change nothing:
+
+1. verifies the checksum if the `.sha256` file is beside the dump, by comparing the digests (and
+   warns if there is no checksum file);
+2. checks that the `db` service accepts connections;
+3. counts the examinations that are `ACTIVE` or `PAUSED`. It refuses to continue while there is one,
+   **and also when it cannot find out** (it reports `UNABLE_TO_VERIFY`), unless `FORCE=1` is set. A
+   database that has never been migrated has no examinations and counts as none;
+4. asks you to type `RESTORE`. Without a terminal it refuses, unless `RESTORE_CONFIRM=RESTORE` is
+   set.
+
+Then:
+
+5. stops `api`, `scheduler` and `internal`, the services that write to the database;
+6. creates an empty database `securec_restore` (discarding one left by an earlier failed attempt)
+   and restores the dump into it with `pg_restore --no-owner --exit-on-error`. If this fails, the
+   scratch database is dropped, the services that were running are started again, and the script
+   ends with an error. Nothing else has changed;
+7. checks that the restored data has a schema revision (`alembic_version`), so that a file that is
+   not a SecureC Exam backup is never swapped in;
+8. disconnects whatever is still connected and renames, in one transaction,
+   `securec` to `securec_replaced_<UTC time>` and `securec_restore` to `securec`;
+9. runs `python -m app.cli migrate` in a one-off container, so a dump from an older version is
+   brought to the current schema before any service uses it;
+10. starts `api` and `internal`. It starts the **scheduler only when the restored data has no
+    `ACTIVE` examination**: a scheduler that starts after deadlines have passed submits those
+    sessions within about a second (section 6). Otherwise it prints how to start it once you have
+    paused the examination and given time back. `START_SCHEDULER=yes` or `no` overrides the choice.
+
+**The replaced database is kept**, under the name the script prints. That is what lets you go back,
+and what you would examine after a restore that turns out to be the wrong one. It holds personal
+data and takes disk space: drop it, with the command the script prints, once the restore has been
+accepted, and count it when you honour a deletion request (section 8). The server needs free disk
+space for a second copy of the database while both exist.
+
+The database commands it runs, inside the `db` container through `docker compose exec -T db`
+(`<stamp>` is the UTC time in lower case, for example `20270115t101500z`):
+
+```sh
+pg_isready --username securec --dbname postgres --quiet
+# every psql below: --username securec --no-psqlrc --quiet --tuples-only --no-align --set ON_ERROR_STOP=1
+psql --dbname postgres --command "SELECT count(*) FROM pg_database WHERE datname = 'securec'"
+psql --dbname securec  --command "SELECT to_regclass('public.examinations') IS NOT NULL"
+psql --dbname securec  --command "SELECT count(*) FROM examinations WHERE status IN ('ACTIVE','PAUSED')"
+psql --dbname postgres --command "DROP DATABASE IF EXISTS securec_restore WITH (FORCE)"
+psql --dbname postgres --command "CREATE DATABASE securec_restore TEMPLATE template0"
+pg_restore --username securec --dbname securec_restore --no-owner --exit-on-error < securec-<time>.dump
+psql --dbname securec_restore --command "SELECT version_num FROM alembic_version"
+psql --dbname postgres --single-transaction \
+     --command "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname IN ('securec', 'securec_restore') AND pid <> pg_backend_pid()" \
+     --command "ALTER DATABASE securec RENAME TO securec_replaced_<stamp>" \
+     --command "ALTER DATABASE securec_restore RENAME TO securec"
+psql --dbname securec  --command "SELECT count(*) FROM examinations WHERE status = 'ACTIVE'"
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `FORCE` | unset | `1`: restore although an examination is `ACTIVE` or `PAUSED`, or although that could not be determined |
+| `RESTORE_CONFIRM` | unset | `RESTORE`: answer the confirmation without a terminal |
+| `START_SCHEDULER` | `auto` | `auto`: start the scheduler only when the restored data has no `ACTIVE` examination. `yes` or `no`: always or never |
+| `SECUREC_ENV_FILE`, `SECUREC_COMPOSE_FILE`, `SECUREC_COMPOSE_PROJECT` | as for `backup.sh` | As for `backup.sh` |
+
+If the script fails **after** the swap (during the migration, or when starting the services), it
+says so: `securec` then holds the restored data, the previous database exists under its new name,
+and `api`, `scheduler` and `internal` are stopped. Fix the cause and finish by hand (migrate, start
+`api` and `internal`, then the scheduler), or swap the names back with two `ALTER DATABASE ...
+RENAME TO` statements issued from the `postgres` database while those services are stopped.
 
 ### Restore drill
 
@@ -126,7 +219,8 @@ backup that has never been restored is an assumption.
 1. On a **scratch host**, never the production one, bring up the production stack from the same
    source revision with its own throw-away `.env`.
 2. Copy the newest dump and its `.sha256` file to the scratch host.
-3. Run `restore.sh` there. Time it; that time is part of your RTO.
+3. Run `restore.sh` there. Time it; that time is part of your RTO. Note how much disk the restore
+   needed: the replaced database is kept beside the restored one until you drop it.
 4. Verify:
    - `https://<scratch host>/api/v1/health/ready` reports `database: ok`;
    - an administrator can sign in with a production account;
@@ -135,8 +229,16 @@ backup that has never been restored is an assumption.
    - the audit log's newest entry is close to the time of the dump;
    - row counts for `submissions`, `code_revisions`, `security_events` and `audit_logs` match what
      the production database held at the time of the dump.
-5. Destroy the scratch database and its volume afterwards; it contains real personal data.
+5. Destroy the scratch databases (the restored one and the one the script kept as
+   `securec_replaced_<time>`) and their volume afterwards; they contain real personal data.
 6. Record the date, the dump used, the duration and any problem.
+
+A drill with synthetic records only, which needs no production data, is part of
+`scripts/deploy/validate-deployment.sh --allow-destructive`: it writes a record, takes a backup with
+`backup.sh`, writes a second record, checks that `restore.sh` refuses without a confirmation and
+fails safely on a damaged dump, restores, and then checks that the first record is present, the
+second absent, and the replaced database kept. It does not replace the drill above, which uses your
+data and your sizes.
 
 ## 6. Failures during a live examination
 
@@ -250,8 +352,12 @@ that moment:
 Procedure if you must restore while an examination is open:
 
 1. Pause the examination if the server still answers. Tell students to keep their clients open.
-2. Take a dump of the damaged database anyway, if it can be read; keep it aside.
-3. Restore with `FORCE=1`, holding the scheduler back as in section 6.
+2. Take a dump of the damaged database anyway, if it can be read; keep it aside. (`restore.sh` also
+   keeps the replaced database on the server under a new name, but a copy off the server is what
+   survives a failing disk.)
+3. Restore with `FORCE=1`. The script holds the scheduler back by itself: it does not start it when
+   the restored data has an `ACTIVE` examination, and says so. `START_SCHEDULER=no` forces that
+   whatever the data says. Do not start the scheduler yet.
 4. Pause the examination again (the restored state may show it as active), ask students to sign in
    and continue, and wait for clients to resynchronise.
 5. Identify students who had submitted after the dump (from invigilators' notes and the receipts
@@ -287,6 +393,9 @@ of restoring in place.
   that dump expires (`RETENTION_DAYS`, default 30 days, in `backup.sh`). State the combined period
   in your privacy notice ([PRIVACY_POLICY_TEMPLATE.md](PRIVACY_POLICY_TEMPLATE.md)), and remember
   off-host copies when honouring a deletion request.
+- **So does a database that `restore.sh` kept.** After a restore the previous database stays on the
+  server as `securec_replaced_<time>` until someone drops it. The retention task does not look
+  inside it. Drop it when the restore has been accepted (section 5).
 - After restoring an old dump, run the retention task before returning the system to service, so
   that data already due for deletion does not reappear.
 

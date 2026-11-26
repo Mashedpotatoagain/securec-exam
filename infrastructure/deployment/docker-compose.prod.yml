@@ -66,6 +66,12 @@ x-backend: &backend
     # Connections per backend process; see the arithmetic at the top of this file.
     SECUREC_DB_POOL_SIZE: ${SECUREC_DB_POOL_SIZE:-10}
     SECUREC_DB_MAX_OVERFLOW: ${SECUREC_DB_MAX_OVERFLOW:-10}
+    # Database time-outs, in seconds (.env.example explains each). They are
+    # listed here because a value in .env reaches a container only when this
+    # file passes it on; the defaults are the backend's own.
+    SECUREC_DB_CONNECT_TIMEOUT_SECONDS: ${SECUREC_DB_CONNECT_TIMEOUT_SECONDS:-5}
+    SECUREC_DB_LOCK_TIMEOUT_SECONDS: ${SECUREC_DB_LOCK_TIMEOUT_SECONDS:-20}
+    SECUREC_DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS: ${SECUREC_DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS:-120}
     # Sign-in attempts per minute: per identifier (the brute-force control) and per client address.
     SECUREC_LOGIN_RATE_PER_MINUTE: ${SECUREC_LOGIN_RATE_PER_MINUTE:-10}
     SECUREC_LOGIN_RATE_PER_ADDRESS_PER_MINUTE: ${SECUREC_LOGIN_RATE_PER_ADDRESS_PER_MINUTE:-600}
@@ -81,8 +87,22 @@ x-backend: &backend
 
 services:
   proxy:
-    image: nginx:1.27-alpine
+    # The stable branch. 1.27 was a mainline branch that stopped receiving
+    # fixes in April 2025; this is the listener that faces the internet.
+    # The "-alpine" variant (not "-alpine-slim") carries curl, which the
+    # health check below uses.
+    image: nginx:1.30-alpine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    # Port 80 only redirects, so any answer below 400 means nginx has loaded
+    # its configuration and is accepting connections.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+      start_period: 10s
     ports:
       - "443:443"
       - "80:80"
@@ -108,10 +128,20 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs: [/var/cache/nginx, /var/run, /tmp]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+      start_period: 10s
     networks: [app]
 
-  # Public API. Scale with: --scale api=3 (then reload the proxy, and see the
-  # connection arithmetic at the top of this file).
+  # Public API. Scale with: --scale api=3 (see the connection arithmetic at the
+  # top of this file). The proxy looks the name "api" up again every ten
+  # seconds (nginx.conf, "resolve"), so new replicas should be found without a
+  # reload; that has not been run, so check it, and reload the proxy if not.
   #
   # "egress" gives this service, and only this one, a route out, which
   # institutional sign-in needs (discovery document, token endpoint, signing
@@ -150,11 +180,17 @@ services:
   db:
     image: postgres:18-alpine
     restart: unless-stopped
+    # The image stops PostgreSQL with a fast shutdown, which still has to write
+    # a checkpoint. The default of ten seconds ends in SIGKILL and crash
+    # recovery on a busy database.
+    stop_grace_period: 1m
     environment:
       POSTGRES_DB: securec
       POSTGRES_USER: securec
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
     volumes:
+      # PostgreSQL 18 images keep their data in /var/lib/postgresql/18/docker
+      # and declare /var/lib/postgresql as the volume, so mount the parent.
       - db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U securec -d securec"]
@@ -168,7 +204,8 @@ services:
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # redis-cli exits 0 for any reply, including an error reply, so look for PONG.
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 20

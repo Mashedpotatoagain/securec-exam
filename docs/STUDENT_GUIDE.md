@@ -98,7 +98,7 @@ After joining, the **System checks** screen runs automatically. Each check shows
 |---|---|
 | **Passed** | The check was carried out and nothing was found. |
 | **Warning** | Something was found, but this check is advisory for this examination. You can continue. |
-| **Action needed** | A mandatory check failed. You cannot continue until it is fixed or an invigilator grants an exception. |
+| **Action needed** | A mandatory check failed. You cannot continue until it is fixed or the instructor records an exception for you. Tell an invigilator; an invigilator cannot record one alone. |
 | **Could not be verified** | The application could not determine the answer on your system. It is shown as such and is never counted as passed. |
 | **Exception granted** | An invigilator has recorded a documented exception for you for this check. |
 
@@ -159,7 +159,7 @@ stop it. **Not supported**: the application cannot do it on that system, and say
 | Copying out | When you copy inside the examination, other applications receive an empty text, not your code. Text in the question cannot be copied. | Prevented (inside the application) |
 | Leaving the window | Operating-system shortcuts remain available. Leaving the examination window is noticed and classified. | Detected, not prevented |
 | Full-screen window | The window is put into full-screen mode, on top, while the examination is active. The application then checks that the window really entered that mode; if it cannot confirm it, Examination mode shows "Active, not full screen". | A restriction on the application's own window. Not yet verified on a real screen. |
-| Screen capture of the window | On Windows 10 version 2004 or later the window is excluded from capture. On macOS it is marked as not shareable, and some tools may still record it. On Linux this is not available. | Partly prevented on Windows and macOS (not yet verified); not supported on Linux |
+| Screen capture of the window | On Windows 10 version 2004 or later the application asks the operating system to leave the window out of screenshots and recordings made through it. On macOS the window is marked as not shareable, and whether that has any effect cannot be checked. On Linux this is not available. A camera, a capture device or a virtual-machine host is outside the application's reach on every system. | Partly prevented on Windows (not yet observed on a real screen); cannot be verified on macOS; not supported on Linux |
 | Virtual machine | The hardware manufacturer, model and BIOS vendor and version are read locally to recognise virtual hardware. The serial number is not read. | Detected |
 | Remote Desktop and remote-access tools | The session type is read, and running programs are compared with a fixed list. | Detected |
 | Screen-sharing and recording tools | Running programs are compared with a fixed list, at the checks and about every 20 seconds during the examination. | Detected |
@@ -193,7 +193,10 @@ stop it. **Not supported**: the application cannot do it on that system, and say
 - It does not send the list of programs on your computer anywhere. The list is read on your
   laptop, compared with the prohibited list, and discarded; only matches are reported.
 - It does not close or interfere with your other applications (it asks you to close them),
-  install services or drivers, or change any operating-system setting.
+  install services or drivers, or change any operating-system setting while it runs. One
+  exception concerns installing, not running: the Linux package, like other packaged desktop
+  applications there, adds a launcher link and an AppArmor profile for itself, and removes them
+  when it is uninstalled. (The Linux package has not been built or tested yet.)
 - Nothing runs after you leave the examination. The detectors exist only in examination mode.
 
 ### What stays on your laptop
@@ -395,8 +398,10 @@ emergency, or the laptop is failing).
 
 - The dialog asks "Leave the examination?". You may give a reason. **Leave now** confirms;
   **Stay in the examination** cancels. Closing the window opens the same dialog.
-- Your work is saved and the examination window is released at once, even if the server cannot
-  be reached. The exit is recorded and an invigilator is alerted.
+- Your work is saved and the examination window is released, even if the server cannot be
+  reached. This is normally immediate; if the server does not answer, the application waits a
+  few seconds for it (up to about ten) before releasing the window anyway. The exit is recorded
+  and an invigilator is alerted.
 - **The clock keeps running.**
 - To continue, press **Return to the examination**; an invigilator must then authorise you.
   Until then you see "Waiting for an invigilator".

@@ -63,7 +63,7 @@ marks are the exact text the software produces.
 | Remote access: Action needed | A Remote Desktop session, or a listed remote-access program is running. | Sign in at the machine itself; close the program; run again. |
 | Remote access or Prohibited applications: Could not be verified, mentioning a "background service" | A product is installed whose service always runs (TeamViewer, VNC server, Chrome Remote Desktop host). That alone is not a violation. | No action by the student. The invigilator notes it. |
 | Prohibited applications: Action needed | Zoom, Teams, Discord, OBS, or another listed application is running, possibly in the system tray. | Quit it completely (tray icon, then Quit); run again. |
-| Displays: Action needed | More displays than permitted. | Unplug the extra display, or the invigilator grants a documented exception. |
+| Displays: Action needed | More displays than permitted. | Unplug the extra display, or the instructor records a documented exception (an invigilator cannot record one; they ask the instructor). |
 | Local recovery storage: Action needed | The application's data folder cannot be written. | Free disk space; check the user profile is writable; check that security software is not blocking the folder. |
 | Local recovery storage passes but says copies are "stored unencrypted" | The operating system's credential storage is not available (typically Linux without a keyring). | Allowed, but tell the student the local copy is readable by other programs on that account. |
 | Foreground application check: Could not be verified | The helper that identifies the focused application could not start (Windows PowerShell blocked), or Wayland, which does not allow it. | No action. Focus changes are then reported as "unknown" for a person to review. |
@@ -72,7 +72,7 @@ marks are the exact text the software produces.
 | Examination window passes, but full screen never appears later | The check establishes only that a display is available. Full-screen mode is applied and confirmed when the examination starts. | See "Active, not full screen" below. |
 | Local recovery storage: a copy of an old examination is still on the laptop | A copy is deleted when the server confirms the submission. One left by a session that ended another way is kept for a possible recovery. | It is removed automatically when the application is started after it has been untouched for 30 days. Deleting the application's data folder removes it at once. |
 | Paste protection: Action needed, "A test paste was not blocked. Restart the application." | The self-test paste was not cancelled. | Restart the application. If it persists, do not use that installation; report it. |
-| **Continue** stays disabled | A mandatory check shows Action needed. | Fix it, or an invigilator grants a documented exception, then **Run checks again**. |
+| **Continue** stays disabled | A mandatory check shows Action needed. | Fix it, or the instructor records a documented exception, then **Run checks again**. |
 | "Run the system checks before entering" when pressing Enter waiting room | The passed result is older than 15 minutes. | Run the checks again. |
 
 ### During the examination
@@ -138,7 +138,7 @@ marks are the exact text the software produces.
 |---|---|---|
 | The server refuses to start in production and lists reasons | `production_problems()` found unsafe configuration: a default or short `SECUREC_SECRET_KEY` or `SECUREC_WORKER_TOKEN`; a SQLite database; `SECUREC_DEMO_MODE` on; `SECUREC_PUBLIC_BASE_URL` not https; a wildcard or http origin; no `SECUREC_REDIS_URL`; `SECUREC_SERVE_INTERNAL_API` on; `SECUREC_AUTO_CREATE_SCHEMA` on. | Fix each line. Run `python -m app.cli check-config` to see them without starting. This refusal is deliberate; do not work around it. |
 | `GET /api/v1/health/ready` returns **503** with a normal `{"data": {...}}` body, not an error envelope | Intended. The body says which check failed (`checks`) and lists `workers`. Load balancers read the status code; people read the body. | Look at `data.checks` and `data.workers`. |
-| `/health` is fine but `/health/ready` is not | The database or cache is unreachable, or no worker with a passed self-test has reported recently. | Fix the dependency named in the body. |
+| `/health` is fine but `/health/ready` is not | The database or the cache (Redis) is unreachable. A missing worker does **not** make the server "not ready": saving and submitting work without workers, so the answer stays 200 and the body shows `execution_workers: none-connected`. | Fix the dependency named in the body. While the database is down, other requests are answered `503 DATABASE_UNAVAILABLE` with `Retry-After`; clients keep the student's work and try again. |
 | On Windows, the log shows `WinError` messages (for example connection reset) when a WebSocket closes | Noise from the event loop when a client disconnects abruptly. Harmless. | Ignore in development. Production runs on Linux. |
 | Tables are missing | Migrations were not applied. In production the schema is never created automatically. | `python -m app.cli migrate`. |
 | "database is locked" or slow sign-ins with many simultaneous users in development | SQLite allows one writer at a time. It is for development and tests only. | Use PostgreSQL for anything beyond a small trial (`scripts/setup/dev-postgres.ps1`). |
@@ -227,7 +227,8 @@ Quote the `request_id` when reporting a problem; it identifies the request in th
 | `NOT_SUBMITTABLE`, `SESSION_ENDED`, `FINAL_SOURCE_REJECTED`, `IDEMPOTENCY_KEY_MISMATCH` | 409 / 422 / 403 | students | The final submission was not accepted as sent. Ask an invigilator. |
 | `QUESTION_SUBMIT_DISABLED` | 409 | students | Per-question submit is turned off. |
 | `INVALID_EXAM_STATE`, `NO_QUESTIONS` | 409 | staff | A lifecycle step does not apply. |
-| `ROSTER_UNREADABLE`, `ROSTER_TYPE_UNSUPPORTED`, `ROSTER_EMPTY`, `ROSTER_INVALID` | 4xx | staff | The roster file was rejected. |
+| `ROSTER_UNREADABLE`, `ROSTER_TYPE_UNSUPPORTED`, `ROSTER_EMPTY`, `ROSTER_INVALID`, `ROSTER_COLUMNS_MISSING`, `ROSTER_TOO_LARGE` | 4xx | staff | The roster file was rejected. |
+| `DATABASE_UNAVAILABLE` | 503 | anyone | The server could not reach its database, or waited too long for it. Temporary: the request can be sent again (`Retry-After`). |
 | `MARKS_EXCEED_MAXIMUM` | 400 | staff | Marks above the question's maximum. |
 | `NO_SUBMISSION`, `REVISION_NOT_FOUND` | 409 / 422 | staff | A technical recovery could not be built. |
 | `WORKER_UNAUTHENTICATED`, `WORKER_NOT_ACCEPTED` | 401 / 403 | execution workers | The worker token is wrong, or the server will not give this worker jobs (failed self-test; in production, not the `isolate` sandbox). |

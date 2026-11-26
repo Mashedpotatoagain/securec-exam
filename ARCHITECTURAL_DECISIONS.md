@@ -235,3 +235,64 @@ clean-up step against exactly this, but not the step in between.
 Consequence for new code: a dependency may read from the database, and must
 end its transaction before returning.
 
+
+## ADR-023: Row locks are FOR NO KEY UPDATE, taken through one helper
+
+Every read-then-write on a row that concurrent requests also change (a
+session, an examination, a job, a candidate, a refresh token) takes its lock
+through `app.db.locked`. The helper issues `FOR NO KEY UPDATE`, re-reads the
+row into any object the database session had already loaded
+(`populate_existing`), and operations that lock many sessions lock them in
+order of id.
+
+Reason: found on PostgreSQL in the production-readiness cycle. Inserting a row
+that refers to another takes a key-share lock on the row referred to, and
+`FOR UPDATE` conflicts with it. "End the examination" locks the examination and
+then its sessions; a submission locks its session and then inserts rows that
+refer to the examination. Each waited for the other until PostgreSQL killed
+one. Nothing in the system changes a primary key, so the weaker lock excludes
+exactly the writers it should. SQLite ignores row locks and runs one
+transaction at a time, so none of this is visible there.
+
+Consequence for new code: never call `with_for_update()` directly.
+
+## ADR-024: One student's requests queue on rows that already exist
+
+A join locks the student's registration row before looking for the session. A
+compile or run takes the session row lock, as a save does, and because the save
+it contains is committed first (saving never depends on the queue) it takes the
+lock again before queueing the job and repeats the checks made before the
+commit.
+
+Reason: a session that does not exist yet cannot be locked, so two
+simultaneous first joins both inserted one and the loser was answered with a
+server error; a compile racing a save of the same revision, or its own retry,
+failed the same way. The unique constraints had prevented any duplicate data;
+what was wrong was the answer to the student.
+
+## ADR-025: The database may be slow to fail; requests may not be
+
+PostgreSQL connections are opened with a connection time-out (5 s), a lock
+time-out (20 s) and an idle-in-transaction time-out (120 s), each a setting. A
+database error that reaches the web layer is answered `503 DATABASE_UNAVAILABLE`
+with `Retry-After`, not 500. The readiness check does not ask a database it
+already knows is down for a second answer.
+
+Reason: measured. With PostgreSQL stopped, each request waited 130 s (the
+driver's default) holding one of forty worker threads, and the readiness check
+did not answer at all. A client that is told "temporarily unavailable" keeps
+the student's work and tries again, which is what the student application does.
+
+## ADR-026: Concurrency is tested with real processes on PostgreSQL
+
+`tests/production` starts the backend in the production layout (several API
+processes, a scheduler process, the worker listener) on PostgreSQL with the
+schema built by the migration, releases colliding requests at the same instant,
+reads the database directly afterwards, and fails a test if any server process
+logged an error. `tests/production/mutation_check.py` removes each concurrency
+fix and expects a failure.
+
+Reason: the backend suite drives the application in-process, one request after
+another, on a database that runs one transaction at a time. It passed while
+four concurrency defects were present. It remains the test of the logic; it is
+not evidence about simultaneous requests and must not be cited as such.

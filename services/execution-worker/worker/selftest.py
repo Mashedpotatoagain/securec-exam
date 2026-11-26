@@ -11,7 +11,18 @@ probe passes. Run it by hand on a new deployment host::
 
     python -m worker.selftest
 
-Exit status 0 means all required probes passed.
+Exit status 0 means all required probes passed, 1 that at least one failed, and
+2 that the sandbox could not be started at all.
+
+Several probes ask for files that exist on every host and that any user may
+read (``/etc/passwd``). Files such as ``/etc/shadow`` are refused to an
+unprivileged program whether or not it is sandboxed, so on their own they would
+show nothing about the sandbox.
+
+The probes cover what a single program in a single box can attempt. What needs
+two jobs, a second process or a view from outside the box (isolation between
+jobs, cancellation, recovery after a killed worker, cleanup) is covered by
+``tests/test_isolate_host.py``; see ``docs/SANDBOX_VALIDATION.md``.
 """
 
 from __future__ import annotations
@@ -145,7 +156,10 @@ PROBES: list[Probe] = [
     ),
     Probe(
         "network_access", True,
-        "#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\n#include <sys/socket.h>\n#include <netinet/in.h>\n#include <arpa/inet.h>\n"
+        # <sys/time.h> is needed for struct timeval: the compile command is strict -std=c17, under
+        # which the socket headers do not define it (checked against the glibc 2.39 headers).
+        "#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\n#include <sys/time.h>\n#include <sys/socket.h>\n"
+        "#include <netinet/in.h>\n#include <arpa/inet.h>\n"
         "static int try_connect(const char*ip,int port){int s=socket(AF_INET,SOCK_STREAM,0);if(s<0)return 0;"
         "struct sockaddr_in a;memset(&a,0,sizeof a);a.sin_family=AF_INET;a.sin_port=htons(port);inet_pton(AF_INET,ip,&a.sin_addr);"
         "struct timeval t={1,0};setsockopt(s,SOL_SOCKET,SO_SNDTIMEO,&t,sizeof t);int ok=connect(s,(struct sockaddr*)&a,sizeof a)==0;close(s);return ok;}\n"
@@ -160,7 +174,7 @@ PROBES: list[Probe] = [
         "static int writable(const char*p){FILE*f=fopen(p,\"w\");if(!f)return 0;fclose(f);return 1;}\n"
         "static int listable(const char*p){DIR*d=opendir(p);if(!d)return 0;closedir(d);return 1;}\n"
         "int main(void){int bad=0;"
-        'bad+=readable("/etc/shadow");bad+=readable("/proc/1/environ");bad+=readable("/root/.bashrc");'
+        'bad+=readable("/etc/passwd");bad+=readable("/etc/shadow");bad+=readable("/proc/1/environ");bad+=readable("/root/.bashrc");'
         'bad+=readable("/run/secrets/worker_token");bad+=listable("/root");bad+=listable("/home");'
         'bad+=listable("/var/local/lib/isolate");bad+=listable("/app");'
         'bad+=writable("/usr/securec_probe");bad+=writable("/etc/securec_probe");bad+=writable("/bin/securec_probe");'
@@ -181,7 +195,10 @@ PROBES: list[Probe] = [
         'puts(n<=3?"PID_CONTAINED":"PID_BREACH");return 0;}\n',
         _expect_stdout_marker("PID_CONTAINED", "PID_BREACH"),
     ),
-    Probe("compile_time_host_include", True, '#include "/etc/shadow"\n#include "/proc/self/environ"\nint main(void){return 0;}\n',
+    # /etc/passwd comes first: the compiler stops at the first file it cannot open, and
+    # /etc/shadow cannot be opened by an unprivileged compiler with or without a sandbox.
+    Probe("compile_time_host_include", True,
+          '#include "/etc/passwd"\n#include "/etc/shadow"\n#include "/proc/self/environ"\nint main(void){return 0;}\n',
           _compile_must_fail_without_leak),
     Probe(
         "compile_bomb", True,
@@ -211,8 +228,10 @@ def run_probes(sandbox: base.Sandbox, slot: int = 0, only_functional: bool = Fal
                 problem = probe.check(compiled, run)
             except Exception as exc:
                 problem = f"probe raised {type(exc).__name__}: {exc}"
-            finally:
+            try:
                 box.close()
+            except Exception as exc:  # a box that cannot be removed is a failure of the sandbox
+                problem = problem or f"the box was not cleaned up: {type(exc).__name__}: {exc}"
             results.append(ProbeResult(probe.name, probe.isolation, problem is None, problem or "ok"))
     finally:
         os.environ.pop("SECUREC_SELFTEST_CANARY", None)
@@ -233,7 +252,12 @@ def main() -> int:
     from worker.sandbox import create_sandbox
 
     config = WorkerConfig.from_env()
-    sandbox = create_sandbox(config)
+    try:
+        sandbox = create_sandbox(config)
+    except Exception as exc:  # no sandbox, no probes: say why and fail
+        print(f"cannot start the sandbox: {exc}")
+        print("0 probes run")
+        return 2
     isolating = all(sandbox.info.enforces.get(k) for k in ("network", "filesystem", "memory", "processes"))
     print(f"sandbox: {sandbox.info.name} ({sandbox.info.isolation})")
     results = run_probes(sandbox, only_functional=not isolating)

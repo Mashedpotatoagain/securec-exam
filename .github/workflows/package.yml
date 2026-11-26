@@ -33,10 +33,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The names are quoted: inside "{ }" a comma ends an unquoted value, so
+        # "macOS (DMG, Intel ..." would be cut at "macOS (DMG".
         include:
-          - { name: Windows (NSIS), os: windows-latest, script: package:win }
-          - { name: macOS (DMG, Intel and Apple Silicon), os: macos-14, script: package:mac }
-          - { name: Linux (AppImage and DEB), os: ubuntu-24.04, script: package:linux }
+          - { name: "Windows (NSIS)", os: windows-latest, script: "package:win" }
+          - { name: "macOS (DMG, Intel and Apple Silicon)", os: macos-14, script: "package:mac" }
+          - { name: "Linux (AppImage and DEB)", os: ubuntu-24.04, script: "package:linux" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

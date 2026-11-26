@@ -3,22 +3,29 @@
 How to build, configure, sign and distribute the SecureC Exam student client
 (`apps/student-desktop`).
 
-> **Status.**
-> - A Windows installer build may have been attempted on the development machine. Whether it was,
->   and what happened, is recorded in [TESTING_REPORT.md](TESTING_REPORT.md). This guide does not
->   assert that any installer has been built, installed or run.
-> - **Written but not run:** the macOS (DMG) and Linux (AppImage, DEB) targets, the
->   `.github/workflows/package.yml` workflow, code signing and notarisation. The macOS and Linux
+> **Status on 2026-11-26.**
+> - **Windows x64:** one unsigned NSIS installer has been built, on the development machine
+>   (Windows 11 Pro, build 26200). It has never been installed. The copy on disk was built at 04:14
+>   that day, **before** later changes to the client, and must be rebuilt before it is tested
+>   (section 4.1).
+> - **macOS (Apple Silicon and Intel):** no installer exists. Nothing has been built. No Mac was
+>   available.
+> - **Linux:** no package exists. Nothing has been built. No Linux host was available.
+> - **Signing and notarisation:** not configured. No signing identity was available on any
+>   platform.
+> - **Written but not run:** the macOS and Linux targets in `electron-builder.yml`, the
+>   `.github/workflows/package.yml` workflow, and everything in section 6. The macOS and Linux
 >   platform adapters inside the client have never executed either.
-> - No installer has been through an install, upgrade or uninstall test on any platform. The effect
->   of the Electron fuses and of asar integrity validation on a packaged build is unverified.
+> - No installer has been through an install, upgrade or uninstall on any platform. The effect of
+>   the Electron fuses and of asar integrity validation has been seen only as far as "the unpacked
+>   Windows build started and showed its first window".
 
 Contents
 
 1. [What a build contains](#1-what-a-build-contains)
 2. [Prerequisites](#2-prerequisites)
 3. [Pointing the client at your server](#3-pointing-the-client-at-your-server)
-4. [Building](#4-building)
+4. [Building, platform by platform](#4-building-platform-by-platform)
 5. [Hardening built into the package](#5-hardening-built-into-the-package)
 6. [Code signing and notarisation](#6-code-signing-and-notarisation)
 7. [Versioning and the minimum client version](#7-versioning-and-the-minimum-client-version)
@@ -42,26 +49,50 @@ The packaged application has no runtime `node_modules`.
 `electron-builder.yml` packages `dist/**`, `dist-electron/**` and `package.json` into an asar
 archive. Native-module rebuilding is switched off because there are no native modules
 (ADR-012 in [ARCHITECTURAL_DECISIONS.md](../ARCHITECTURAL_DECISIONS.md)): platform probes use
-operating-system commands instead.
+operating-system commands instead. The two shared packages are consumed as TypeScript source and
+need no build step of their own.
 
-| Platform | Target | Architectures | File name |
-| --- | --- | --- | --- |
-| Windows | NSIS installer | x64 | `SecureC-Exam-Setup-<version>-x64.exe` |
-| macOS | DMG | x64, arm64 | `SecureC-Exam-<version>-<arch>.dmg` |
-| Linux | AppImage and DEB | x64 | `SecureC-Exam-<version>-<arch>.AppImage`, `.deb` |
+What the configuration asks for, and what exists:
+
+| Platform | Target | Architectures | File name | Exists? |
+| --- | --- | --- | --- | --- |
+| Windows | NSIS installer | x64 | `SecureC-Exam-Setup-<version>-x64.exe` | One build, see section 4.1 |
+| macOS | DMG | arm64 and x64, as two separate files (not a universal binary) | `SecureC-Exam-<version>-arm64.dmg`, `SecureC-Exam-<version>-x64.dmg` | No |
+| Linux | AppImage and DEB | x64 | `SecureC-Exam-<version>-<arch>.AppImage`, `SecureC-Exam-<version>-<arch>.deb`, where `<arch>` is electron-builder's name for the format (expected `x86_64` and `amd64`; not observed) | No |
 
 Application identifier: `edu.securec.exam.student`. Product name: `SecureC Exam`.
 
 ## 2. Prerequisites
 
-- The development setup from [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md): Node.js, `npm install`
-  at the repository root, and the Electron runtime downloaded with
+**Build each platform on that platform.** Cross-building has not been tried and is not described.
+
+Versions. The first column is what was used for the one build that exists; the others are what the
+configuration and the workflow file assume, and are unverified.
+
+| | Windows x64 (used) | macOS (assumed) | Ubuntu (assumed) |
+| --- | --- | --- | --- |
+| Operating system | Windows 11 Pro, build 26200 | macOS 14 (the workflow's runner), on Apple Silicon or Intel hardware | Ubuntu 24.04 LTS, x64 (the workflow's runner) |
+| Node.js | 24.18.1 (`package.json` requires 22 or later) | 24 | 24 |
+| npm | 12.0.2 | as shipped with Node.js 24 | as shipped with Node.js 24 |
+| Electron | 45.5.0 | same | same |
+| electron-builder | 26.18.0 | same | same |
+| TypeScript, Vite, esbuild | 7.0.2, 8.3.8, 0.28.2 | same | same |
+| Shell | PowerShell 7.7.0 | zsh or bash | bash |
+| Platform tools | None. No compiler and no Visual Studio: there are no native modules | Xcode command-line tools (for `codesign` and notarisation). Version not determined | Not determined. electron-builder fetches its own packaging helpers; whether Ubuntu needs anything installed for the DEB has not been checked |
+| Signing material | A code-signing certificate (section 6). Not available | A "Developer ID Application" certificate and Apple notarisation credentials (section 6). Not available | None: these formats are not signed by this configuration |
+
+The exact versions of every JavaScript dependency are in `package-lock.json`.
+
+Also needed everywhere:
+
+- The repository, with dependencies installed at its root (commands in section 4).
+- Internet access for the first build. electron-builder downloads its helper tools on first use.
+  On the Windows development machine they are in `%LOCALAPPDATA%\electron-builder\Cache`
+  (`nsis-3.0.4.1`, `nsis-resources-3.4.1`, `7zip`).
+- The Electron runtime, which npm 12 does not download by itself:
   `node node_modules/electron/install.js`.
-- **Build each platform on that platform.** The workflow file uses a Windows, a macOS and a Linux
-  runner for exactly this reason. Cross-building has not been tried.
-- Internet access for the first build: electron-builder downloads its own helper tools (for example
-  NSIS) on first use.
-- For signed builds, the certificates described in section 6.
+
+Python, the server and the worker are **not** needed to build the client.
 
 ## 3. Pointing the client at your server
 
@@ -93,7 +124,7 @@ Fields:
 | Field | Meaning |
 | --- | --- |
 | `serverUrl` | The origin of your server. Must be `https://`. No user name, password or path |
-| `allowInsecureHttp` | `true` permits a plain `http://` address on a non-loopback host. For a pilot on an isolated network only: sign-in secrets and student code would cross the network unencrypted, and the server refuses to run in production mode without `https` |
+| `allowInsecureHttp` | `true` permits a plain `http://` address on a non-loopback host. For a pilot on an isolated network only: sign-in secrets and student code would cross the network unencrypted, and the server refuses to run in production mode without `https`. Whether a packaged client can actually talk to such a server has never been tried |
 
 Rules worth knowing:
 
@@ -113,60 +144,233 @@ then shows the institution name the server reports and remembers the address. Th
 for a demonstration and wrong for an examination: a student could be talked into typing a look-alike
 address.
 
+**Builds made from source older than 2026-11-26 could not accept a typed address at all.** The
+client's own request filter cancelled that health check, because the address being verified was
+not yet the configured server. The Windows installer built at 04:14 on that day is such a build.
+The source has since been corrected (`electron/serverCheck.ts`, `electron/lockdown.ts`) and the
+correction is covered by unit tests; it has not been seen working in a running application. Manual
+test W-02 in [MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md) is where that is checked.
+
 ### Certificates
 
 The client does no certificate pinning and adds no certificate authority. Your server certificate
 must chain to an authority the student's operating system already trusts
 ([INSTALLATION.md](INSTALLATION.md#43-certificates)).
 
-## 4. Building
+## 4. Building, platform by platform
 
-From the repository root:
+Every platform starts the same way, from the repository root. `npm ci` installs exactly what
+`package-lock.json` records; it is what the workflow file uses and has not been run on the
+development machine, where `npm install` (through `scripts/setup/setup-dev.ps1`) was used instead.
 
-```sh
-npm run package:win   -w @securec/student-desktop     # on Windows
-npm run package:mac   -w @securec/student-desktop     # on macOS
-npm run package:linux -w @securec/student-desktop     # on Linux
-```
+Each `package:*` script runs `npm run build` (type check, renderer build, main-process bundle) and
+then `electron-builder` for that platform. Output always goes to `apps/student-desktop/release/`.
+Without signing credentials in the environment the result is unsigned (section 6).
 
-Each script runs `npm run build` (type check, renderer build, main-process bundle) and then
-`electron-builder` for that platform. Installers appear in `apps/student-desktop/release/`.
-
-Without signing credentials in the environment the result is **unsigned** (section 6).
-
-**Icon.** The repository ships no icon, so a build made as-is carries Electron's default one. Before
-a build meant for students, add `icon.ico`, `icon.icns` and `icon.png` to
+**Icon.** The repository ships no icon, so a build made as-is carries Electron's default one.
+Before a build meant for students, add `icon.ico`, `icon.icns` and `icon.png` to
 `apps/student-desktop/build-resources/` (its `README.md` gives the formats).
 
-**Checksums.** A local build writes none (the packaging workflow does; section 9). Create them
-yourself and publish them beside the installers:
+### 4.1 Windows x64
+
+| | |
+| --- | --- |
+| Status of the build | Tested in development: built, unsigned, on Windows 11 Pro build 26200. Not rebuilt since the client changed later the same day |
+| Status of the installer | Implemented but untested: never installed, upgraded or uninstalled |
+| Blocker | For testing: none; it needs the owner at the machine ([MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md)). For distribution: no code-signing certificate, and no icon |
+| On disk | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe`, 123,046,870 bytes, built 2026-11-26 04:14:37 +05:30, SHA-256 `7A6D9FF39EF04FA04C378DCC18E1A4AC2F8F8D41F2A09A71C5A34A832015BAC8`, not signed. **Stale: do not test or distribute it** |
+
+Commands (PowerShell 7):
 
 ```powershell
-Get-FileHash -Algorithm SHA256 apps\student-desktop\release\SecureC-Exam-Setup-0.1.0-x64.exe
+cd D:\Moawapang\CODE                       # the repository root
+$env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
+npm ci --no-audit --no-fund                # or: pwsh scripts/setup/setup-dev.ps1
+node node_modules\electron\install.js
+npm run typecheck -w @securec/student-desktop
+npm test -w @securec/student-desktop
+npm run package:win -w @securec/student-desktop
 ```
+
+Output, in `apps\student-desktop\release\`:
+
+- `SecureC-Exam-Setup-<version>-x64.exe`, the installer. A build replaces a file of the same name.
+- `SecureC-Exam-Setup-<version>-x64.exe.blockmap`, used only by updaters; not distributed.
+- `win-unpacked\`, the application as it will be installed.
+- `builder-debug.yml`, the effective installer script.
+
+Checksum:
+
+```powershell
+$installer = Get-Item apps\student-desktop\release\SecureC-Exam-Setup-0.1.0-x64.exe
+$hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
+"$hash  $($installer.Name)" | Set-Content -Encoding ascii "$($installer.FullName).sha256"
+Get-Content "$($installer.FullName).sha256"
+```
+
+The second-to-last line writes `<installer>.sha256` in the format `sha256sum --check` reads, the
+same as the workflow. To check a downloaded copy on Windows:
+
+```powershell
+(Get-FileHash -Algorithm SHA256 .\SecureC-Exam-Setup-0.1.0-x64.exe).Hash.ToLower()   # compare by eye with the published value
+```
+
+What the installer is configured to do (`nsis` in `electron-builder.yml`): install for the current
+user without administrator rights (`perMachine: false`, `allowElevation: false`), show each step
+(`oneClick: false`), not offer another folder, create a desktop shortcut, not start the application
+when it finishes, and leave the application's user data in place on uninstall so that an
+unsynchronised recovery copy is not destroyed by accident. None of this has been observed.
+
+A failure while electron-builder unpacks a signing helper, complaining about a symbolic-link
+privilege, has been widely reported for electron-builder on Windows. Whether it occurred on the
+development machine was not recorded; the build that exists completed.
+
+### 4.2 macOS on Apple Silicon (arm64)
+
+| | |
+| --- | --- |
+| Status | Implemented but untested: the target is configured and has never been built. **No DMG exists** |
+| Blocker | Blocked by external requirements: no Mac; no "Developer ID Application" certificate; no Apple notarisation credentials |
+
+The configuration builds for both Mac architectures in one run:
 
 ```sh
-sha256sum apps/student-desktop/release/*.AppImage apps/student-desktop/release/*.deb
-shasum -a 256 apps/student-desktop/release/*.dmg
+cd /path/to/repository
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
+node node_modules/electron/install.js
+npm run typecheck -w @securec/student-desktop
+npm test -w @securec/student-desktop
+export CSC_LINK=...  CSC_KEY_PASSWORD=...                                  # section 6
+export APPLE_ID=...  APPLE_APP_SPECIFIC_PASSWORD=...  APPLE_TEAM_ID=...    # section 6
+npm run package:mac -w @securec/student-desktop
 ```
 
-Platform notes:
+Expected output, in `apps/student-desktop/release/`: `SecureC-Exam-<version>-arm64.dmg` and
+`SecureC-Exam-<version>-x64.dmg`.
 
-- **Windows.** The installer is per-user (`perMachine: false`, `allowElevation: false`): it needs no
-  administrator rights, lets the user see each step (`oneClick: false`), does not let them choose
-  another folder, creates a desktop shortcut, does not start the application when it finishes, and
-  leaves the application's user data in place on uninstall so an unsynchronised recovery copy is not
-  destroyed by accident. A failure while electron-builder unpacks its signing helper, complaining
-  about a symbolic-link privilege, has been widely reported for electron-builder on Windows; the
-  usual remedies are Windows Developer Mode or an elevated shell. See
-  [TESTING_REPORT.md](TESTING_REPORT.md) for what happened here.
-- **macOS.** Hardened runtime is on and `notarize: true` is set, so a build expects the Apple
-  credentials in section 6. How the build behaves without them has not been observed.
-- **Linux.** The DEB declares its dependencies (`libgtk-3-0`, `libnotify4`, `libnss3`, `libxss1`,
-  `libxtst6`, `xdg-utils`, `libatspi2.0-0`, `libuuid1`, `libsecret-1-0`). The list was written from
-  Electron's usual requirements and has not been checked against a real distribution.
-  `libsecret` matters: recovery copies are encrypted only where the operating system provides a key
-  store. Without a keyring the client stores them unencrypted and reports that in preflight.
+To build the Apple Silicon file only, name the target and the architecture on the command line
+(electron-builder then uses those and not the list in the configuration; read from
+`node_modules/app-builder-lib/out/targets/targetFactory.js` of the pinned version, not run):
+
+```sh
+cd apps/student-desktop
+npm run build
+npx electron-builder --mac dmg --arm64
+```
+
+Checksum:
+
+```sh
+cd apps/student-desktop/release
+for f in *.dmg; do shasum -a 256 "$f" > "$f.sha256"; cat "$f.sha256"; done
+shasum -a 256 --check SecureC-Exam-0.1.0-arm64.dmg.sha256
+```
+
+Notes, all unverified:
+
+- Hardened runtime is on and `notarize: true` is set, so the build expects the credentials above.
+  How it behaves without them has not been observed. This guide gives no way of running an
+  unsigned or un-notarised build on a Mac: the fix for a refused build is to sign and notarise it.
+- No entitlements file is named, so electron-builder's default applies
+  (`node_modules/app-builder-lib/templates/entitlements.mac.plist`: JIT, unsigned executable
+  memory, and library validation disabled). Whether that set is right for this application has
+  not been reviewed against a real build.
+- The application is written to need no Accessibility, Screen Recording or Full Disk Access
+  permission.
+
+### 4.3 macOS on Intel (x64)
+
+| | |
+| --- | --- |
+| Status | Implemented but untested. **The configuration supports it**: `mac.target` lists `x64` beside `arm64`, as a separate DMG. It has never been built. **No DMG exists** |
+| Blocker | Blocked by external requirements: as 4.2. In addition, an Intel Mac is needed to *run* the result; building the x64 file on an Apple Silicon Mac is expected to work because there are no native modules, and has not been tried |
+
+Commands: as 4.2. For the Intel file only:
+
+```sh
+cd apps/student-desktop
+npm run build
+npx electron-builder --mac dmg --x64
+```
+
+Expected output: `apps/student-desktop/release/SecureC-Exam-<version>-x64.dmg`. Checksum: as 4.2.
+
+The two architectures are separate downloads. A student has to be told which one to take; a
+universal build is not configured.
+
+### 4.4 Ubuntu (X11 and Wayland)
+
+| | |
+| --- | --- |
+| Status | Implemented but untested: the targets are configured and have never been built. **No AppImage and no DEB exist** |
+| Blocker | Blocked by external requirements: no Linux host |
+
+**X11 and Wayland use the same package.** There is one build; the client reads the session type at
+run time (`sessionType` in `platform/linux.ts`, from `XDG_SESSION_TYPE`, `WAYLAND_DISPLAY` and
+`DISPLAY`) and reduces what it claims on Wayland. Nothing is chosen at build time.
+
+```sh
+cd /path/to/repository
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund
+node node_modules/electron/install.js
+npm run typecheck -w @securec/student-desktop
+npm test -w @securec/student-desktop
+npm run package:linux -w @securec/student-desktop
+```
+
+Expected output, in `apps/student-desktop/release/`: one `.AppImage` and one `.deb` (names in
+section 1).
+
+Checksum:
+
+```sh
+cd apps/student-desktop/release
+for f in *.AppImage *.deb; do sha256sum "$f" > "$f.sha256"; cat "$f.sha256"; done
+sha256sum --check *.sha256
+```
+
+Notes, all unverified:
+
+- **The DEB changes the system when it is installed, and installing it needs administrator
+  rights.** `electron-builder.yml` does not replace electron-builder's default package scripts, so
+  the ones shipped with the pinned version apply
+  (`node_modules/app-builder-lib/templates/linux/`). Read from those templates, the install script
+  registers the executable under `/usr/bin`, sets the permissions of Chromium's sandbox helper,
+  refreshes the desktop and MIME databases, and, where AppArmor accepts it (Ubuntu 24.04 and
+  later), copies an AppArmor profile for the application to `/etc/apparmor.d/` and loads it. That
+  profile leaves the application unconfined and lets it create user namespaces, which Chromium's
+  sandbox needs there. The removal script takes the link and the profile away again. This is a
+  per-application entry in the operating system's security configuration, present while the
+  package is installed. The statement elsewhere that the client "changes no operating-system
+  setting" is true of Windows as configured and is **not** true of this DEB.
+- The AppImage runs no install script and so installs no such profile. On Ubuntu 23.10 and later,
+  where unprivileged user namespaces are restricted, an Electron AppImage may refuse to start for
+  that reason. Try the DEB first. Do not work around a refusal by switching the sandbox off: the
+  client depends on it.
+- The DEB declares its dependencies (`libgtk-3-0`, `libnotify4`, `libnss3`, `libxss1`,
+  `libxtst6`, `xdg-utils`, `libatspi2.0-0`, `libuuid1`, `libsecret-1-0`). The list was written
+  from Electron's usual requirements and has not been checked against any release.
+- `libsecret` matters: recovery copies are encrypted only where the operating system provides a
+  key store. Without a keyring the client stores them unencrypted and reports that in preflight.
+- On X11 the client needs `xprop` (package `x11-utils`) to identify the application that took
+  focus; without it that check reports "unable to verify". It is not declared as a dependency.
+- Neither format is signed by this configuration. Publish checksums.
+
+### 4.5 Other Linux distributions
+
+The client's operating-system check recognises three distribution identifiers: `ubuntu`, `debian`
+and `fedora` (`SUPPORTED_LINUX_IDS` in `platform/detect.ts`). Any other distribution is reported as
+"unable to verify", which refuses entry under the default examination policy.
+
+| Distribution | Intended? | Package from this configuration | Status |
+| --- | --- | --- | --- |
+| Ubuntu | Yes | DEB, or the AppImage | Implemented but untested |
+| Debian | Yes | DEB, or the AppImage | Implemented but untested. The dependency names were not checked against Debian |
+| Fedora | Yes, by the client's check | The AppImage only. **No RPM target is configured** | Implemented but untested |
+| Anything else (Mint, Arch, openSUSE and so on) | No. Derivatives that report their own identifier are refused by the default policy even if the package installs | The AppImage might run | Not implemented as a supported platform |
+
+"Intended" means the code names it. None has been run, so none is supported in the sense of
+having been seen to work.
 
 ## 5. Hardening built into the package
 
@@ -186,7 +390,8 @@ switch off ways of running other code inside the shipped application:
 
 **In the application itself**, and therefore present in every build: the renderer is sandboxed with
 context isolation; the preload exposes a small validated bridge; requests are limited to the
-configured server; a packaged build exits if started with a remote-debugging or inspector switch; a
+configured server (and, while a typed address is being verified, that address's health check from
+the main process); a packaged build exits if started with a remote-debugging or inspector switch; a
 packaged build ignores every development environment variable (`SECUREC_SERVER_URL`,
 `SECUREC_ALLOW_INSECURE_HTTP`, `SECUREC_DEV_SERVER_URL`, `SECUREC_USER_DATA_DIR`, `SECUREC_E2E`);
 only one instance can run.
@@ -202,14 +407,14 @@ with all of them, on each platform, is one of the first things to check.
 ## 6. Code signing and notarisation
 
 **Required before distribution to students; not configured in this repository.** No certificate was
-available during development and no signed build has been produced.
+available during development and no signed build has been produced. Status on every platform:
+Blocked by external requirements (no signing identity).
 
 Why it matters:
 
-- An unsigned Windows installer triggers SmartScreen warnings, and students will be trained to click
-  through them, which is the opposite of what an examination client should teach.
-- An unsigned or un-notarised macOS application is blocked by Gatekeeper; on Apple silicon unsigned
-  code does not run at all.
+- An unsigned Windows installer triggers SmartScreen warnings, and students would be trained to
+  click through them, which is the opposite of what an examination client should teach.
+- An unsigned or un-notarised macOS application is refused by Gatekeeper.
 - A signature is how a student, and you, can tell your build from a modified one.
 
 electron-builder reads signing material from environment variables (the names the workflow file
@@ -227,8 +432,10 @@ repository or in `.env`. Many certificate authorities now issue Windows code-sig
 hardware or cloud key stores, which needs a different electron-builder signing setup from the
 variables above; plan for that with your certificate provider.
 
-Unsigned builds are acceptable for a developer's own testing and, with students told in advance what
-warning to expect, for a small supervised pilot. Not beyond that.
+An unsigned build is for the developer's own testing on the developer's own machine, where the
+developer knows what was built and can compare its checksum. This guide gives no instructions for
+getting past an operating system's warning about an unsigned build, and students must not be given
+any. The remedy for a warning is a signature.
 
 ## 7. Versioning and the minimum client version
 
@@ -245,6 +452,10 @@ warning to expect, for a small supervised pilot. Not beyond that.
   server address.
 - The version is **reported by the client** and can be forged by a modified one. The minimum is a
   compatibility gate that keeps honest students on a working build. It is not a security control.
+- **Two builds of the same version are indistinguishable to the server.** The stale Windows
+  installer and a rebuilt one are both `0.1.0`; only the checksum tells them apart. Raise the
+  version before distributing anything, so that builds can be told apart and an old one excluded
+  by the minimum.
 
 Release routine:
 
@@ -268,9 +479,11 @@ Release routine:
   the old one. Upgrading in place has not been tested.
 - **Timing.** Never ship a new client in the days immediately before an examination without a mock
   examination on that exact build.
-- **Uninstalling.** Through the operating system. The client installs no services, drivers, browser
-  extensions or scheduled tasks, and changes no operating-system security settings. On Windows the
-  user-data folder is left behind and can be deleted by hand.
+- **Uninstalling.** Through the operating system. The client is written to install no services,
+  drivers, browser extensions or scheduled tasks. On Windows, as configured, it also changes no
+  operating-system setting, and the user-data folder is left behind and can be deleted by hand.
+  On Linux the DEB adds and removes the system entries described in section 4.4. None of this has
+  been observed on any platform; manual test W-27 checks it on Windows.
 
 Student-facing instructions are in [STUDENT_GUIDE.md](STUDENT_GUIDE.md).
 
@@ -279,7 +492,7 @@ Student-facing instructions are in [STUDENT_GUIDE.md](STUDENT_GUIDE.md).
 > **Written but not run.** `.github/workflows/package.yml` has never executed.
 
 It is triggered manually or by a tag matching `v*`, and runs one job per platform (Windows, macOS,
-Linux). Each job installs dependencies, downloads the Electron runtime, and then:
+Linux). Each job installs dependencies with `npm ci`, downloads the Electron runtime, and then:
 
 1. **provisions the server address** if the repository variable `SECUREC_SERVER_URL` is set
    (Settings, Variables), by writing `provisioning/securec.config.json` with that address. Without
@@ -294,12 +507,17 @@ Before relying on it:
 - it adds no icon; commit the icon files to `build-resources/` first;
 - with no secrets configured it produces unsigned builds, and the macOS job's behaviour with
   `notarize: true` and no Apple credentials is unknown;
+- it does not run the unit tests or the type check before packaging;
 - a checksum from the same job protects against a damaged download, not against a compromised
   build; a signature is what identifies the publisher;
 - artifacts of a private repository are still downloadable by everyone with access to it; treat
   examination builds accordingly.
 
 ## 10. Before you distribute: checklist
+
+The step-by-step version of this checklist, with the expected behaviour taken from the code, a
+results log and a validation matrix, is [MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md). On
+2026-11-26 none of it has been run on any platform.
 
 For each platform you intend to support, on real hardware of the kind students own:
 
@@ -321,8 +539,9 @@ For each platform you intend to support, on real hardware of the kind students o
       network, kill and restart the client, submit, receive a receipt.
 - [ ] Installing a newer build over this one keeps the settings and any recovery copy.
 - [ ] Uninstalling leaves nothing running and nothing but the user-data folder behind.
-- [ ] The result of each item is written into [PLATFORM_COMPATIBILITY.md](PLATFORM_COMPATIBILITY.md)
-      with the operating-system version and date.
+- [ ] The result of each item is written into the results log of
+      [MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md), with the operating-system version, the
+      installer's checksum and the date.
 
 The automated end-to-end tests do not cover the kiosk, content-protection and real-clipboard items:
 they run with a hidden window, a dry-run examination mode and synthetic clipboard events so as not
@@ -330,18 +549,23 @@ to take over the developer's machine.
 
 ## 11. Known gaps in the packaging files
 
-Found by reading the configuration. The first three rows were defects that have been corrected; the
-corrections, like the rest of the packaging configuration, have not been run.
+Found by reading the configuration and the client.
 
 | Where | State |
 | --- | --- |
-| `electron-builder.yml`, `directories.buildResources: build-resources` | The folder now exists with a `README.md` naming the icon files an institution adds. **No icon is shipped**: a build made as-is still carries Electron's default icon |
-| `electron-builder.yml`, `extraResources` from `provisioning` | The folder now exists with a `README.md` giving the file name and format. The provisioning file itself is yours to add and is ignored by Git (section 3) |
-| `.github/workflows/package.yml` | Now writes the `.sha256` files it uploads and can provision the server address from a repository variable (section 9) |
+| The Windows installer in `release/` | Stale. Built before later source changes, and from source in which a typed server address could never be accepted (section 3). Rebuild |
+| `electron-builder.yml`, `directories.buildResources: build-resources` | The folder exists with a `README.md` naming the icon files an institution adds. **No icon is shipped**: a build made as-is carries Electron's default icon |
+| `electron-builder.yml`, `extraResources` from `provisioning` | The folder exists with a `README.md` giving the file name and format. The provisioning file itself is yours to add and is ignored by Git (section 3) |
+| `.github/workflows/package.yml` | Writes the `.sha256` files it uploads and can provision the server address from a repository variable (section 9). Never run |
 | `electron-builder.yml`, `mac.notarize: true` | Assumes Apple credentials; no entitlements file is specified, so electron-builder's defaults apply. Untested |
-| `electron-builder.yml`, `deb.depends` | Unverified against any distribution |
+| `electron-builder.yml`, `mac.target` | Two single-architecture DMGs, no universal build. Students must pick the right one |
+| `electron-builder.yml`, `linux.target` | DEB and AppImage only. Fedora, which the client's own check treats as intended, has no RPM |
+| `electron-builder.yml`, `deb.depends` | Unverified against any distribution. `x11-utils` (for `xprop`) is not listed |
+| DEB install and removal scripts | electron-builder's defaults: they install and remove an AppArmor profile and a link in `/usr/bin` (section 4.4). Not reviewed for this application, not run |
+| Version number | Unchanged at `0.1.0` across builds that behave differently (section 7) |
 | Updates | No updater; in-place upgrade untested |
 | macOS and Linux | The client's platform adapters for both have never run; an installer that builds is not evidence that the client works there |
 
-See also [PLATFORM_COMPATIBILITY.md](PLATFORM_COMPATIBILITY.md) and
+See also [PLATFORM_COMPATIBILITY.md](PLATFORM_COMPATIBILITY.md),
+[MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md) and
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

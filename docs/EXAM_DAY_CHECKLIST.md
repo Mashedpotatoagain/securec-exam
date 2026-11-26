@@ -30,8 +30,10 @@ Before any graded use:
 
 - [ ] Run a **practice examination** end to end with a small group (10 to 20 students) on their
       own laptops, on the real network, against the real production deployment, with real
-      invigilators using the portal. The demonstration data set
-      (`sample-data/practice_exam.json`, five questions) is intended for this.
+      invigilators using the portal. Use the pilot material in `sample-data/pilot/` and
+      `docs/PILOT_EXAM_PLAN.md`: a paper is loaded into an examination with
+      `python -m app.cli import-questions --exam <id> --file <paper.json>`. (The demonstration
+      data set, `seed-demo`, cannot be used here: it is refused in production.)
 - [ ] Include at least one laptop of each operating system your students use. **Only the Windows
       client has been run during development (Windows 11).** The macOS and Linux clients have
       never been executed; treat them as untested until your pilot says otherwise

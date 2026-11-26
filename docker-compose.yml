@@ -27,6 +27,7 @@ services:
       POSTGRES_USER: securec
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
+      # PostgreSQL 18 images declare /var/lib/postgresql (not .../data) as the volume.
       - db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U securec -d securec"]
@@ -40,7 +41,8 @@ services:
     image: redis:8-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # redis-cli exits 0 for any reply, including an error reply, so look for PONG.
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 20

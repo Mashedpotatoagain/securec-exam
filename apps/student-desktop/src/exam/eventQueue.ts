@@ -19,6 +19,14 @@ export interface EventQueueDeps {
   send(events: SecurityEventReport[]): Promise<EventsResponse>;
   persist(events: SecurityEventReport[]): Promise<void>;
   onOutcome(outcome: EventOutcome, response: EventsResponse): void;
+  /**
+   * Called with every event that has left the queue for good: the server answered the batch
+   * (as new events or as duplicates), refused it, or the event was pushed out because the queue
+   * was full. Anything that waits on an event must be released here and not in `onOutcome`:
+   * the server's answer for a duplicate carries no category, and a refused or evicted event has
+   * no outcome at all.
+   */
+  onSettled?(events: SecurityEventReport[]): void;
   nowIso(): string;
   /** Decide whether a failure is worth retrying (network trouble, rate limit) or permanent. */
   isRetryable(error: unknown): boolean;
@@ -54,7 +62,10 @@ export class EventQueue {
       occurred_at: event.occurred_at ?? this.deps.nowIso(),
     };
     this.queue.push(report);
-    if (this.queue.length > MAX_QUEUE) this.queue.splice(0, this.queue.length - MAX_QUEUE);
+    if (this.queue.length > MAX_QUEUE) {
+      const evicted = this.queue.splice(0, this.queue.length - MAX_QUEUE);
+      this.deps.onSettled?.(evicted);
+    }
     void this.deps.persist([...this.queue]).catch(() => undefined);
     return report.client_event_id;
   }
@@ -79,11 +90,14 @@ export class EventQueue {
         // The server refuses these events as they stand. Retrying cannot help.
         this.remove(batch);
         await this.deps.persist([...this.queue]).catch(() => undefined);
+        this.deps.onSettled?.(batch);
         continue;
       }
       this.remove(batch);
       await this.deps.persist([...this.queue]).catch(() => undefined);
       for (const outcome of response.results) this.deps.onOutcome(outcome, response);
+      // After the outcomes, so that a suspension or warning they carry is in place first.
+      this.deps.onSettled?.(batch);
     }
     return true;
   }

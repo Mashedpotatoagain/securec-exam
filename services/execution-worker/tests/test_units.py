@@ -111,6 +111,8 @@ def test_isolate_command_line_applies_every_limit_and_shares_nothing() -> None:
     for expected in ("--meta=/tmp/meta/meta.txt", "--time=2.000", "--wall-time=5.000", "--cg-mem=131072",
                      "--stack=65536", "--processes=16", "--fsize=4096", "--open-files=64", "--silent"):
         assert expected in args
+    # isolate's --extra-time is an absolute time: it has an effect only above --time.
+    assert "--extra-time=2.500" in args
     assert args[-3:] == ["--run", "--", "./main"]
     # Nothing that would widen the sandbox may ever appear.
     joined = " ".join(args)
@@ -287,9 +289,19 @@ def test_cancellation_kills_the_running_program() -> None:
 class RecordingClient:
     def __init__(self) -> None:
         self.heartbeats: list[tuple[str, bool]] = []
+        self.claims = 0
+        self.stop = None
 
     def heartbeat(self, sandbox: str, selftest_passed: bool, info: dict) -> None:
         self.heartbeats.append((sandbox, selftest_passed))
+
+    def claim(self, wait_seconds: float):
+        # Reached only by a worker that went on to serve. Tell it to stop, so that
+        # a test expecting a refusal fails at once instead of waiting for ever.
+        self.claims += 1
+        if self.stop is not None:
+            self.stop()
+        return None
 
 
 def test_selftest_has_isolation_probes_for_every_boundary() -> None:
@@ -304,8 +316,10 @@ def test_worker_refuses_jobs_when_an_isolation_probe_fails(monkeypatch: pytest.M
     monkeypatch.setattr(selftest, "run_probes", lambda *a, **k: failing)
     client = RecordingClient()
     worker = Worker(WorkerConfig(env="production", worker_token="t" * 40, api_url="https://x"), FakeSandbox(), client)
+    client.stop = worker.stop_event.set
     assert worker.serve() == 2
-    assert client.heartbeats == [("fake", False)]  # reported as unavailable, and no job was claimed
+    assert client.heartbeats == [("fake", False)]  # reported as unavailable,
+    assert client.claims == 0  # and no job was claimed
 
 
 def test_non_isolating_sandbox_is_never_accepted_in_production(monkeypatch: pytest.MonkeyPatch) -> None:

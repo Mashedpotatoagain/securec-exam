@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExamMode } from '../../electron/examMode';
 import { assertTrustedSender, IpcDenied } from '../../electron/ipc';
-import { contentSecurityPolicy, isRequestAllowed, resolveRendererPath } from '../../electron/lockdown';
+import { applySessionLockdown, contentSecurityPolicy, isPendingServerCheck, isRequestAllowed, resolveRendererPath } from '../../electron/lockdown';
 import { pkcePair, runDesktopOidc } from '../../electron/oidc';
 import { combineRemote, runClientPreflight } from '../../electron/preflight';
+import { checkServer } from '../../electron/serverCheck';
 import type { PlatformAdapter, ProbeResult } from '../../platform/types';
 import { type Cipher, RecoveryStore } from '../../recovery/store';
 
@@ -199,6 +200,22 @@ describe('examination mode', () => {
     expect(ExamMode.contentProtectionSupport('darwin', null).detail).toContain('may still record');
     expect(ExamMode.contentProtectionSupport('linux', null).status).toBe('UNSUPPORTED');
   });
+
+  it('describes capture exclusion as a capability at the checks, not as something already in force', () => {
+    // Preflight runs before the examination starts and tries no capture tool: it may say "can", not "is".
+    const windows = ExamMode.contentProtectionSupport('win32', 26200);
+    expect(windows.detail).toContain('can exclude');
+    expect(windows.detail).toContain('does not test it');
+    expect(windows.detail).not.toMatch(/is excluded/);
+    expect(windows.requestable).toBe(true);
+    expect(ExamMode.contentProtectionSupport('win32', 18363).requestable).toBe(false);
+  });
+
+  it('never reports capture exclusion as a pass on macOS, where the application cannot tell', () => {
+    const mac = ExamMode.contentProtectionSupport('darwin', null);
+    expect(mac.status).toBe('UNABLE_TO_VERIFY');
+    expect(mac.requestable).toBe(true); // the window is still marked as not shareable; it is not relied on
+  });
 });
 
 describe('request allow-list', () => {
@@ -245,6 +262,147 @@ describe('request allow-list', () => {
     expect(isRequestAllowed('http://127.0.0.1:5174/src/main.tsx', dev)).toBe(true);
     expect(isRequestAllowed('devtools://devtools/bundled/inspector.html', dev)).toBe(true);
     expect(isRequestAllowed('https://www.google.com/', dev)).toBe(false);
+  });
+});
+
+describe('verifying a server address the student typed', () => {
+  const HEALTH = 'https://exam.college.edu/api/v1/health';
+
+  /** The request filter as the application installs it, with the handler it registered. */
+  function installedFilter(context: { serverOrigin: string; pendingOrigin: string }) {
+    type Details = { url: string; webContentsId?: number };
+    let handler: ((details: Details, callback: (response: { cancel: boolean }) => void) => void) | null = null;
+    const session = {
+      webRequest: {
+        onBeforeRequest: (listener: typeof handler) => {
+          handler = listener;
+        },
+      },
+      setPermissionRequestHandler: () => undefined,
+      setPermissionCheckHandler: () => undefined,
+      setDevicePermissionHandler: () => undefined,
+      setDisplayMediaRequestHandler: () => undefined,
+      on: () => undefined,
+    };
+    applySessionLockdown(session as unknown as Parameters<typeof applySessionLockdown>[0], {
+      rendererDir: '/opt/securec/dist',
+      devServerOrigin: '',
+      serverOrigin: () => context.serverOrigin,
+      pendingServerOrigin: () => context.pendingOrigin,
+      isPackaged: true,
+    });
+    /** Whether a request would be let through. A request from a page carries its window's identifier. */
+    return (url: string, fromPage = false): boolean => {
+      let cancelled = true;
+      handler?.(fromPage ? { url, webContentsId: 7 } : { url }, (response) => {
+        cancelled = response.cancel;
+      });
+      return !cancelled;
+    };
+  }
+
+  it('admits the health check of the address being verified, from the main process only', () => {
+    const context = { serverOrigin: '', pendingOrigin: '' };
+    const passes = installedFilter(context);
+    // Nothing is configured and nothing is being verified: the filter cancels the request, as it should.
+    expect(passes(HEALTH)).toBe(false);
+
+    context.pendingOrigin = 'https://exam.college.edu';
+    expect(passes(HEALTH)).toBe(true);
+    expect(passes(HEALTH, true)).toBe(false); // a page may not use the exception
+    expect(passes('https://exam.college.edu/api/v1/auth/config')).toBe(false); // only the health check
+    expect(passes(`${HEALTH}?next=https://evil.example/`)).toBe(false);
+    expect(passes('https://exam.college.edu.evil.example/api/v1/health')).toBe(false);
+    expect(passes('http://exam.college.edu/api/v1/health')).toBe(false);
+
+    context.pendingOrigin = '';
+    expect(passes(HEALTH)).toBe(false); // the exception ends with the check
+  });
+
+  it('states the rule on its own terms', () => {
+    expect(isPendingServerCheck(HEALTH, false, 'https://exam.college.edu')).toBe(true);
+    expect(isPendingServerCheck(HEALTH, true, 'https://exam.college.edu')).toBe(false);
+    expect(isPendingServerCheck(HEALTH, false, '')).toBe(false);
+    expect(isPendingServerCheck('/api/v1/health', false, '')).toBe(false);
+  });
+
+  /** A check wired to the real filter: `fetch` reaches the "server" only if the filter lets it through. */
+  function checkHarness(respond: () => Response, options: { serverLocked?: boolean; announce?: boolean } = {}) {
+    const context = { serverOrigin: '', pendingOrigin: '' };
+    const passes = installedFilter(context);
+    const requested: string[] = [];
+    const accepted: string[] = [];
+    const run = (url: string) =>
+      checkServer(url, {
+        serverLocked: options.serverLocked ?? false,
+        allowInsecureHttp: false,
+        fetch: async (target) => {
+          if (!passes(target)) throw new Error('net::ERR_BLOCKED_BY_CLIENT');
+          requested.push(target);
+          return respond();
+        },
+        setPendingOrigin: (origin) => {
+          if (options.announce !== false) context.pendingOrigin = origin;
+        },
+        accept: (origin) => {
+          accepted.push(origin);
+          context.serverOrigin = origin;
+        },
+      });
+    return { run, requested, accepted, context };
+  }
+  const health = (service: string) => () =>
+    new Response(JSON.stringify({ data: { service, institution: 'Demonstration Institute', min_client_version: '0.1.0' } }), { status: 200 });
+
+  it('accepts a SecureC Exam server although no server was configured before', async () => {
+    const { run, requested, accepted, context } = checkHarness(health('securec-exam'));
+    const result = await run('https://exam.college.edu');
+    expect(result).toEqual({ ok: true, origin: 'https://exam.college.edu', institution: 'Demonstration Institute', minClientVersion: '0.1.0', reason: '' });
+    expect(requested).toEqual([HEALTH]);
+    expect(accepted).toEqual(['https://exam.college.edu']);
+    expect(context.pendingOrigin).toBe(''); // nothing stays admitted beyond the configured server
+  });
+
+  it('would be stopped by its own request filter if it did not announce the address it is verifying', async () => {
+    const { run, requested, accepted } = checkHarness(health('securec-exam'), { announce: false });
+    const result = await run('https://exam.college.edu');
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain('could not be reached');
+    expect(requested).toEqual([]);
+    expect(accepted).toEqual([]);
+  });
+
+  it('accepts plain http only for this computer, and refuses other addresses before asking them anything', async () => {
+    const local = checkHarness(health('securec-exam'));
+    expect((await local.run('http://127.0.0.1:8000')).ok).toBe(true);
+    expect(local.requested).toEqual(['http://127.0.0.1:8000/api/v1/health']);
+
+    const lan = checkHarness(health('securec-exam'));
+    expect(await lan.run('http://192.168.1.20:8000')).toMatchObject({ ok: false, reason: 'The examination server must use https.' });
+    expect(lan.requested).toEqual([]);
+  });
+
+  it('refuses a server that is not SecureC Exam, a failing server and an unreachable one, and ends the exception each time', async () => {
+    const other = checkHarness(health('something-else'));
+    expect(await other.run('https://exam.college.edu')).toMatchObject({ ok: false, reason: 'That address is not a SecureC Exam server.' });
+    expect(other.accepted).toEqual([]);
+    expect(other.context.pendingOrigin).toBe('');
+
+    const failing = checkHarness(() => new Response('nope', { status: 503 }));
+    expect((await failing.run('https://exam.college.edu')).reason).toContain('503');
+    expect(failing.context.pendingOrigin).toBe('');
+
+    const unreachable = checkHarness(() => {
+      throw new Error('net::ERR_CONNECTION_REFUSED');
+    });
+    expect((await unreachable.run('https://exam.college.edu')).reason).toContain('could not be reached');
+    expect(unreachable.context.pendingOrigin).toBe('');
+  });
+
+  it('never asks anything when the installer fixed the address', async () => {
+    const { run, requested } = checkHarness(health('securec-exam'), { serverLocked: true });
+    expect(await run('https://other.example.edu')).toMatchObject({ ok: false, reason: 'The server address is set by your institution and cannot be changed.' });
+    expect(requested).toEqual([]);
   });
 });
 

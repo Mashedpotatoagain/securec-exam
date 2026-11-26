@@ -14,18 +14,29 @@ file, which lives in a directory only the worker can write. A sandboxed
 program therefore has no file through which it could redirect the worker to
 read something else (the flaw behind the 2024 Judge0 sandbox escapes).
 
-STATUS: this module has not been executed on the development machine, which
-has no Linux kernel. Argument construction and metadata classification are
-unit-tested; the isolation itself must be validated with
-``python -m worker.selftest`` on the deployment host before first use.
+One box serves one job: the compile and every run of that job share the box and
+its control group. Two of isolate's counters belong to the control group, not to
+the run, and are never reset while the box exists: the out-of-memory flag and
+the peak memory figure. ``IsolateBox`` remembers what earlier steps reported so
+that one run is not blamed for another (see ``classify_run``).
+
+STATUS: Implemented but untested. This module has not been executed: the
+development machine has no Linux kernel. Its options and metadata fields were
+checked by reading the isolate 2.7 manual page and source (and those of 2.0,
+which the worker image pinned when this module was first written). Argument
+construction and result classification are unit-tested with metadata written
+by hand from that reading, not recorded from a real run. The isolation itself
+must be validated on the worker host: see ``docs/SANDBOX_VALIDATION.md``.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from worker.compiler import (
@@ -40,9 +51,23 @@ from worker.config import WorkerConfig
 from worker.sandbox import base
 from worker.sandbox.procutil import Captured, Handle, run_capped
 
-SIGXCPU, SIGXFSZ, SIGKILL, SIGSEGV, SIGBUS = 24, 25, 9, 11, 7
+log = logging.getLogger("securec.worker.isolate")
+
+SIGBUS, SIGKILL, SIGSEGV, SIGXCPU, SIGXFSZ = 7, 9, 11, 24, 25
 SANDBOX_ENV = ("PATH=/usr/bin:/bin", "TMPDIR=/tmp", "HOME=/box", "LANG=C", "LC_ALL=C")
 MAX_STACK_KB = 64 * 1024
+# isolate's --extra-time is an absolute CPU time, not an addition to --time: a
+# program is killed once it has used more than both (isolate.c, check_timeout).
+# It is therefore set this far above the limit, so that a program slightly over
+# the limit is reported with its real time. It is still reported as timed out.
+EXTRA_TIME_MS = 500
+COMPILE_WALL_MARGIN_MS = 2000
+CONTROL_TIMEOUT_SECONDS = 30.0
+# The longest an isolate process started by an earlier worker can still be
+# running: isolate enforces the wall-clock limit itself, and no limit can exceed
+# the worker's ceilings.
+LONGEST_RUN_SECONDS = max(base.CEILINGS["wall_time_ms"], base.CEILINGS["compile_timeout_ms"] + COMPILE_WALL_MARGIN_MS) / 1000
+RECOVER_TIMEOUT_SECONDS = LONGEST_RUN_SECONDS + 15.0
 
 
 class SandboxError(RuntimeError):
@@ -73,25 +98,80 @@ def _int(meta: dict[str, str], key: str) -> int | None:
         return None
 
 
-def classify_run(meta: dict[str, str], captured: Captured, was_killed: bool) -> base.RunResult:
-    """Turn isolate's metadata into one unambiguous outcome."""
+def was_interrupted(meta: dict[str, str]) -> bool:
+    """True when isolate itself was told to stop, not the program.
+
+    isolate writes ``killed:1`` only when it terminated the program. Together
+    with status ``SG`` that happens in exactly one place: isolate received
+    SIGHUP, SIGINT, SIGQUIT or SIGTERM and gave up (isolate.c, ``box_keeper``).
+    A program that dies from a signal of its own has ``SG`` without ``killed``.
+    The ``exitsig`` of an interrupted run is the signal sent to isolate, so it
+    says nothing about the program.
+    """
+    return meta.get("status") == "SG" and meta.get("killed") == "1"
+
+
+def memory_used_kb(meta: dict[str, str], previous_peak_kb: int | None = None) -> int | None:
+    """The memory figure to report for one step.
+
+    ``cg-mem`` is the peak of the box's control group since the box was created,
+    so after a compile it still shows the compiler's peak. It describes this
+    step only when this step raised it. Otherwise the best figure isolate offers
+    is ``max-rss``, the largest resident set of a single process of this step.
+    """
+    peak = _int(meta, "cg-mem")
+    resident = _int(meta, "max-rss")
+    if previous_peak_kb is None:
+        return peak or resident
+    if peak is not None and peak > previous_peak_kb:
+        return peak
+    return resident
+
+
+def classify_run(
+    meta: dict[str, str],
+    captured: Captured,
+    was_killed: bool,
+    *,
+    oom_seen_before: bool = False,
+    previous_peak_kb: int | None = None,
+) -> base.RunResult:
+    """Turn isolate's metadata into one unambiguous outcome.
+
+    ``oom_seen_before`` says that an earlier step in the same box was already
+    reported as killed for memory. The control group's out-of-memory counter is
+    never reset, so from then on ``cg-oom-killed`` appears in every metadata
+    file of that box; it counts for a later run only if that run was itself
+    killed with SIGKILL, which is how the kernel's out-of-memory killer acts.
+
+    A run counts as successful only if isolate reported exit status 0. A missing
+    or incomplete report is a sandbox failure, unless the worker stopped isolate
+    itself (cancellation, output cap, or its own time backstop).
+    """
+    stopped_by_worker = was_killed or captured.output_truncated or captured.timed_out
+    interrupted = was_interrupted(meta)
     result = base.RunResult(
         outcome=base.RUN_SUCCESS,
         exit_code=_int(meta, "exitcode"),
-        signal=_int(meta, "exitsig"),
+        signal=None if interrupted else _int(meta, "exitsig"),
         cpu_time_ms=_ms(meta, "time"),
         wall_time_ms=_ms(meta, "time-wall"),
-        memory_kb=_int(meta, "cg-mem") or _int(meta, "max-rss"),
+        memory_kb=memory_used_kb(meta, previous_peak_kb),
         output_truncated=captured.output_truncated,
     )
     status = meta.get("status", "")
+    out_of_memory = meta.get("cg-oom-killed") == "1" and (not oom_seen_before or result.signal == SIGKILL)
     if was_killed:
         result.outcome = base.RUN_CANCELLED
-    elif status == "XX" or (not meta and captured.returncode not in (0, 1)):
+    elif status == "XX" or (not meta and not stopped_by_worker):
         result.outcome = base.RUN_UNAVAILABLE
         result.stderr = "The sandbox reported an internal error."
-        return result
-    elif meta.get("cg-oom-killed") == "1":
+    elif interrupted and not stopped_by_worker:
+        # Something other than this worker stopped isolate (for example the
+        # host shutting down). The program did nothing wrong.
+        result.outcome = base.RUN_UNAVAILABLE
+        result.stderr = "The run was interrupted before it finished."
+    elif out_of_memory:
         result.outcome = base.RUN_MLE
     elif captured.output_truncated or result.signal == SIGXFSZ:
         result.outcome = base.RUN_OLE
@@ -102,24 +182,61 @@ def classify_run(meta: dict[str, str], captured: Captured, was_killed: bool) -> 
             result.outcome = base.RUN_SEGFAULT
         else:
             result.outcome = base.RUN_RUNTIME_ERROR
-    elif status == "RE" or (result.exit_code not in (None, 0)):
+    elif status == "RE" or result.exit_code not in (None, 0):
         result.outcome = base.RUN_RUNTIME_ERROR
+    elif result.exit_code is None:
+        result.outcome = base.RUN_UNAVAILABLE
+        result.stderr = "The sandbox reported an internal error."
     return result
+
+
+def classify_compile(meta: dict[str, str], captured: Captured, was_killed: bool, diagnostics: str) -> base.CompileResult:
+    """Turn isolate's metadata for the compiler into one outcome.
+
+    The compile succeeded only if isolate reported exit status 0.
+    """
+    status = meta.get("status", "")
+    exit_code = _int(meta, "exitcode")
+    if was_killed:
+        return base.CompileResult(base.COMPILE_UNAVAILABLE, "Compilation was cancelled.")
+    if status == "XX":
+        return base.CompileResult(base.COMPILE_UNAVAILABLE, "The sandbox reported an internal error.")
+    if status == "TO" or captured.timed_out:
+        return base.CompileResult(base.COMPILE_TIMEOUT, "Compilation exceeded the time limit.\n" + diagnostics)
+    if was_interrupted(meta) or (not status and exit_code is None):
+        # No report, half a report, or isolate was stopped from outside.
+        return base.CompileResult(base.COMPILE_UNAVAILABLE, "The sandbox reported an internal error.")
+    if meta.get("cg-oom-killed") == "1":
+        return base.CompileResult(base.COMPILE_ERROR, "Compilation exceeded the memory limit.\n" + diagnostics)
+    if status or exit_code != 0:
+        return base.CompileResult(base.COMPILE_ERROR, diagnostics, count_warnings(diagnostics))
+    warnings = count_warnings(diagnostics)
+    return base.CompileResult(base.COMPILE_WARNINGS if warnings else base.COMPILE_SUCCESS, diagnostics, warnings)
 
 
 class IsolateBox:
     def __init__(self, config: WorkerConfig, box_id: int) -> None:
         self._config = config
         self._box_id = box_id
-        self._handle = Handle()
-        self._meta_dir = tempfile.mkdtemp(prefix="securec-meta-")
-        os.chmod(self._meta_dir, 0o700)
-        self._control(["--cleanup"], check=False)
-        root = self._control(["--init"]).strip().splitlines()[-1]
-        self._box_dir = Path(root) / "box"
-        if not self._box_dir.is_dir():
-            raise SandboxError(f"isolate did not create a box at {self._box_dir}")
+        # isolate is asked to stop with SIGTERM: it then kills everything in
+        # the box, waits for it, writes the metadata file and restores the box.
+        self._handle = Handle(graceful=True)
         self._compiled = False
+        self._oom_seen = False
+        self._peak_kb: int | None = None
+        self._meta_dir = tempfile.mkdtemp(prefix="securec-meta-")
+        try:
+            os.chmod(self._meta_dir, 0o700)
+            self._control(["--cleanup"], check=False)
+            lines = self._control(["--init"]).strip().splitlines()
+            if not lines:
+                raise SandboxError("isolate --init did not print a box directory")
+            self._box_dir = Path(lines[-1]) / "box"
+            if not self._box_dir.is_dir():
+                raise SandboxError(f"isolate did not create a box at {self._box_dir}")
+        except BaseException:
+            shutil.rmtree(self._meta_dir, ignore_errors=True)
+            raise
 
     # ----- isolate invocation --------------------------------------------
 
@@ -127,9 +244,14 @@ class IsolateBox:
         return [self._config.isolate_path, "--cg", f"--box-id={self._box_id}"]
 
     def _control(self, arguments: list[str], check: bool = True) -> str:
-        completed = subprocess.run(  # noqa: S603 - fixed arguments, no shell
-            self._prefix() + arguments, capture_output=True, text=True, timeout=30, check=False
-        )
+        try:
+            completed = subprocess.run(  # noqa: S603 - fixed arguments, no shell
+                self._prefix() + arguments, capture_output=True, text=True, timeout=CONTROL_TIMEOUT_SECONDS, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            if check:
+                raise SandboxError(f"isolate {' '.join(arguments)} could not be run: {type(exc).__name__}: {exc}") from exc
+            return ""
         if check and completed.returncode != 0:
             raise SandboxError(f"isolate {' '.join(arguments)} failed: {completed.stderr.strip()[:300]}")
         return completed.stdout
@@ -142,7 +264,7 @@ class IsolateBox:
             f"--meta={meta_path}",
             f"--time={cpu_ms / 1000:.3f}",
             f"--wall-time={wall_ms / 1000:.3f}",
-            "--extra-time=0.500",
+            f"--extra-time={(cpu_ms + EXTRA_TIME_MS) / 1000:.3f}",
             f"--cg-mem={memory_kb}",
             f"--stack={min(memory_kb, MAX_STACK_KB)}",
             f"--processes={processes}",
@@ -158,7 +280,7 @@ class IsolateBox:
 
     def _execute(
         self, command: list[str], stdin: bytes, cpu_ms: int, wall_ms: int, memory_kb: int,
-        processes: int, fsize_kb: int, output_cap: int,
+        processes: int, fsize_kb: int, output_cap: int, kill_on_overflow: bool = True,
     ) -> tuple[dict[str, str], Captured]:
         meta_path = os.path.join(self._meta_dir, "meta.txt")
         try:
@@ -172,6 +294,7 @@ class IsolateBox:
             stdout_cap=output_cap,
             stderr_cap=output_cap,
             handle=self._handle,
+            kill_on_overflow=kill_on_overflow,
         )
         try:
             with open(meta_path, encoding="utf-8", errors="replace") as handle:
@@ -179,6 +302,22 @@ class IsolateBox:
         except OSError:
             meta = {}
         return meta, captured
+
+    def _account(self, meta: dict[str, str]) -> None:
+        """Remember what this step did to the box's control-group counters."""
+        if meta.get("cg-oom-killed") == "1":
+            self._oom_seen = True
+        peak = _int(meta, "cg-mem")
+        if peak is not None and (self._peak_kb is None or peak > self._peak_kb):
+            self._peak_kb = peak
+
+    def _log_failure(self, step: str, meta: dict[str, str], captured: Captured) -> None:
+        """Record why the sandbox failed. This goes to the worker's log, never to a student."""
+        detail = meta.get("message") or captured.stderr.decode("utf-8", errors="replace").strip()[-400:]
+        log.error(
+            "isolate failed during %s in box %d (exit status %s): %s",
+            step, self._box_id, captured.returncode, detail or "no message and no metadata",
+        )
 
     # ----- Box interface ---------------------------------------------------
 
@@ -194,29 +333,24 @@ class IsolateBox:
             [self._config.gcc_path, *arguments],
             stdin=b"",
             cpu_ms=limits["compile_timeout_ms"],
-            wall_ms=limits["compile_timeout_ms"] + 2000,
+            wall_ms=limits["compile_timeout_ms"] + COMPILE_WALL_MARGIN_MS,
             memory_kb=limits["compile_memory_kb"],
             processes=32,
             fsize_kb=limits["max_file_kb"],
             output_cap=256 * 1024,
+            # A long list of warnings is not a reason to stop the compiler:
+            # the diagnostics are cut to size and the program may still build.
+            kill_on_overflow=False,
         )
         diagnostics = clean_diagnostics(
             (captured.stderr + captured.stdout).decode("utf-8", errors="replace"), ("/box",)
         )
-        status = meta.get("status", "")
-        if self._handle.kill_requested:
-            return base.CompileResult(base.COMPILE_UNAVAILABLE, "Compilation was cancelled.")
-        if status == "XX" or not meta:
-            return base.CompileResult(base.COMPILE_UNAVAILABLE, "The sandbox reported an internal error.")
-        if status == "TO" or captured.timed_out:
-            return base.CompileResult(base.COMPILE_TIMEOUT, "Compilation exceeded the time limit.\n" + diagnostics)
-        if meta.get("cg-oom-killed") == "1":
-            return base.CompileResult(base.COMPILE_ERROR, "Compilation exceeded the memory limit.\n" + diagnostics)
-        if status or _int(meta, "exitcode") not in (None, 0):
-            return base.CompileResult(base.COMPILE_ERROR, diagnostics, count_warnings(diagnostics))
-        self._compiled = True
-        warnings = count_warnings(diagnostics)
-        return base.CompileResult(base.COMPILE_WARNINGS if warnings else base.COMPILE_SUCCESS, diagnostics, warnings)
+        result = classify_compile(meta, captured, self._handle.kill_requested, diagnostics)
+        self._account(meta)
+        if result.outcome == base.COMPILE_UNAVAILABLE and not self._handle.kill_requested:
+            self._log_failure("compile", meta, captured)
+        self._compiled = result.ok
+        return result
 
     def run(self, stdin: str, limits: dict[str, int]) -> base.RunResult:
         if not self._compiled:
@@ -232,8 +366,14 @@ class IsolateBox:
             fsize_kb=limits["max_file_kb"],
             output_cap=cap,
         )
-        result = classify_run(meta, captured, self._handle.kill_requested)
-        if result.outcome != base.RUN_UNAVAILABLE:
+        result = classify_run(
+            meta, captured, self._handle.kill_requested,
+            oom_seen_before=self._oom_seen, previous_peak_kb=self._peak_kb,
+        )
+        self._account(meta)
+        if result.outcome == base.RUN_UNAVAILABLE:
+            self._log_failure("run", meta, captured)
+        else:
             result.stdout = captured.stdout.decode("utf-8", errors="replace")
             result.stderr = captured.stderr.decode("utf-8", errors="replace")
             if result.outcome in (base.RUN_SEGFAULT, base.RUN_RUNTIME_ERROR) and result.signal:
@@ -246,8 +386,15 @@ class IsolateBox:
         self._handle.kill()
 
     def close(self) -> None:
-        self._control(["--cleanup"], check=False)
-        shutil.rmtree(self._meta_dir, ignore_errors=True)
+        """Destroy the box. Raises ``SandboxError`` if isolate could not remove it."""
+        try:
+            try:
+                self._control(["--cleanup"])
+            except SandboxError:
+                time.sleep(0.25)  # a control group can stay busy for a moment after its last process has gone
+                self._control(["--cleanup"])
+        finally:
+            shutil.rmtree(self._meta_dir, ignore_errors=True)
 
 
 class IsolateSandbox:
@@ -266,5 +413,33 @@ class IsolateSandbox:
         if not os.access(config.gcc_path, os.X_OK):
             raise SandboxError(f"gcc was not found at {config.gcc_path}")
 
+    def box_ids(self) -> range:
+        """The box identifiers this worker owns, one per slot."""
+        return range(self._config.first_box_id, self._config.first_box_id + self._config.concurrency)
+
     def open(self, slot: int) -> IsolateBox:
         return IsolateBox(self._config, self._config.first_box_id + slot)
+
+    def recover(self) -> None:
+        """Reset every box this worker owns. Run once at start-up, before the self-test.
+
+        A worker that was killed leaves its boxes behind, and an isolate process
+        it started keeps running until that run's own time limit. ``--wait``
+        blocks until such a process has finished, so that the box can be
+        removed; the wait is bounded because isolate enforces the limit itself.
+        A box that never existed is not an error.
+        """
+        problems: list[str] = []
+        for box_id in self.box_ids():
+            command = [self._config.isolate_path, "--cg", f"--box-id={box_id}", "--wait", "--cleanup"]
+            try:
+                completed = subprocess.run(  # noqa: S603 - fixed arguments, no shell
+                    command, capture_output=True, text=True, timeout=RECOVER_TIMEOUT_SECONDS, check=False
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                problems.append(f"box {box_id}: {type(exc).__name__}: {exc}")
+                continue
+            if completed.returncode != 0:
+                problems.append(f"box {box_id}: {completed.stderr.strip()[:200]}")
+        if problems:
+            raise SandboxError("could not reset the boxes left by an earlier worker: " + "; ".join(problems))

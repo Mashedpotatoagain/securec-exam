@@ -8,6 +8,9 @@ import ssl
 from dataclasses import dataclass, field
 
 DEV_WORKER_TOKEN = "dev-only-worker-token"
+# The same three names the server accepts. Anything else is refused: a
+# misspelt "production" must never be read as "not production".
+ENVIRONMENTS = ("development", "test", "production")
 
 
 def _flag(name: str, default: bool = False) -> bool:
@@ -72,6 +75,8 @@ class WorkerConfig:
     def problems(self) -> list[str]:
         """Reasons this configuration must not start."""
         found: list[str] = []
+        if self.env not in ENVIRONMENTS:
+            found.append(f"unknown environment '{self.env}': SECUREC_ENV must be one of {', '.join(ENVIRONMENTS)}")
         if self.sandbox not in ("isolate", "dev-unsafe"):
             found.append(f"unknown sandbox '{self.sandbox}'")
         if self.sandbox == "dev-unsafe":

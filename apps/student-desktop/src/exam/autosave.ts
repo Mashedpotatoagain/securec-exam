@@ -221,6 +221,40 @@ export class RevisionManager {
     return this.pendingCount() === 0;
   }
 
+  /**
+   * Offer again, as new revisions, whatever the server holds only as a held copy.
+   *
+   * While a session is suspended or awaiting recovery the server keeps what it is sent for staff
+   * to review and does not use it. That is where work recovered after a crash ends up, because the
+   * application uploads it before an invigilator has authorised the session to continue. Without
+   * this step that work would reach the examination only if the student happened to edit the same
+   * question again; a question finished before the crash would be submitted in its older version.
+   *
+   * Call when the session becomes active again. Returns the number of questions offered again.
+   */
+  async reofferHeld(): Promise<number> {
+    if (!this.held) return 0;
+    let offered = 0;
+    for (const [questionId, doc] of this.docs) {
+      if (doc.pending || doc.dirty || doc.localSha === null || doc.localSha === doc.syncedSha) continue;
+      const pending: Pending = {
+        revisionNo: doc.lastRevisionNo + 1,
+        source: doc.source,
+        sha256: doc.localSha,
+        createdAt: this.deps.nowIso(),
+        // Marked as work that was not synchronised when it was written, which is what it is.
+        offline: true,
+      };
+      await this.deps.saveLocal({ questionId, ...pending, acknowledged: false }).catch(() => undefined);
+      doc.lastRevisionNo = pending.revisionNo;
+      doc.pending = pending;
+      offered += 1;
+    }
+    this.held = false;
+    this.emit();
+    return offered;
+  }
+
   /** Save locally, then synchronise. Used before compiling, submitting, and on any incident. */
   async flush(): Promise<boolean> {
     await this.saveLocal();

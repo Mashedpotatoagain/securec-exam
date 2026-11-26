@@ -25,6 +25,11 @@ export interface LockdownContext {
   devServerOrigin: string;
   /** Current examination server origin, or ''. */
   serverOrigin: () => string;
+  /**
+   * Origin of a server address the main process is verifying at this moment, or ''. It is not
+   * the examination server yet. Only its health check, made by the main process, is admitted.
+   */
+  pendingServerOrigin?: () => string;
   isPackaged: boolean;
   /** Automated tests only: when it returns true, requests to the server are cancelled to imitate an outage. */
   simulateOutage?: () => boolean;
@@ -136,11 +141,31 @@ export function isRequestAllowed(url: string, context: Pick<LockdownContext, 'de
   return Boolean(server) && isSameOrigin(url, server);
 }
 
+/** The one request the main process makes to a server address before accepting it. */
+export const SERVER_HEALTH_PATH = '/api/v1/health';
+
+/**
+ * Whether `url` is the health check of the address being verified, asked by the main process.
+ *
+ * Requests the main process makes with `net.fetch` pass through the same filter as the page's.
+ * An address that is still being verified is not the configured server, so without this the
+ * application would cancel its own check and no address could ever be accepted. The exception is
+ * as narrow as the need: that origin, that path, no query, and never a request from a page.
+ */
+export function isPendingServerCheck(url: string, fromPage: boolean, pendingOrigin: string): boolean {
+  if (fromPage || !pendingOrigin) return false;
+  return url === `${pendingOrigin}${SERVER_HEALTH_PATH}`;
+}
+
 export function applySessionLockdown(session: Session, context: LockdownContext): void {
   // Requests to anywhere but the application itself and the examination server are cancelled.
   session.webRequest.onBeforeRequest((details, callback) => {
     const outage = Boolean(context.simulateOutage?.()) && !details.url.startsWith(`${APP_ORIGIN}/`);
-    callback({ cancel: outage || !isRequestAllowed(details.url, context) });
+    const allowed =
+      isRequestAllowed(details.url, context) ||
+      // A request from a page carries the identifier of its window; one from the main process does not.
+      isPendingServerCheck(details.url, details.webContentsId !== undefined, context.pendingServerOrigin?.() ?? '');
+    callback({ cancel: outage || !allowed });
   });
   // No camera, microphone, screen capture, clipboard-read, notifications, or any other permission.
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));

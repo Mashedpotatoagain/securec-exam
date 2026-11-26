@@ -15,13 +15,13 @@ import path from 'node:path';
 
 import { app, BrowserWindow, Menu, nativeTheme, net, safeStorage, screen, session, shell } from 'electron';
 
-import { checkServerUrl, isSameOrigin } from '@securec/shared-validation';
+import { isSameOrigin } from '@securec/shared-validation';
 
 import { createAdapter, currentPlatform } from '../platform';
 import { windowsBuild } from '../platform/detect';
 import type { ProbeResult } from '../platform/types';
 import { type Cipher, RecoveryStore } from '../recovery/store';
-import { type AppInfo, CHANNELS, type SecuritySignal, type ServerCheckResult } from './channels';
+import { type AppInfo, CHANNELS, type SecuritySignal } from './channels';
 import { ClientConfig } from './config';
 import { ExamMode } from './examMode';
 import { handle, type SenderPolicy } from './ipc';
@@ -35,6 +35,7 @@ import {
 } from './lockdown';
 import { runDesktopOidc } from './oidc';
 import { runClientPreflight } from './preflight';
+import { checkServer } from './serverCheck';
 
 const isPackaged = app.isPackaged;
 /** Automated tests drive a hidden window and must not take over the developer's screen. */
@@ -92,10 +93,14 @@ if (isE2E) {
   };
 }
 
+/** The origin of an address the student typed, while its health check is in progress. Otherwise ''. */
+let pendingServerOrigin = '';
+
 const lockdown: LockdownContext = {
   rendererDir: path.join(__dirname, '..', 'dist'),
   devServerOrigin,
   serverOrigin: () => config.serverOrigin,
+  pendingServerOrigin: () => pendingServerOrigin,
   isPackaged,
   simulateOutage: isE2E ? () => simulatedOutage : undefined,
 };
@@ -173,29 +178,6 @@ function createWindow(): void {
   void win.loadURL(entryUrl());
 }
 
-async function checkServer(url: string): Promise<ServerCheckResult> {
-  const fail = (reason: string): ServerCheckResult => ({ ok: false, origin: '', institution: '', minClientVersion: '', reason });
-  if (config.serverLocked) return fail('The server address is set by your institution and cannot be changed.');
-  const check = checkServerUrl(url, config.allowInsecureHttp);
-  if (!check.ok) return fail(check.reason);
-  try {
-    const response = await net.fetch(`${check.origin}/api/v1/health`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-    if (!response.ok) return fail(`The server answered with status ${response.status}.`);
-    const body = (await response.json()) as { data?: { service?: string; institution?: string; min_client_version?: string } };
-    if (body.data?.service !== 'securec-exam') return fail('That address is not a SecureC Exam server.');
-    config.setServerOrigin(check.origin);
-    return {
-      ok: true,
-      origin: check.origin,
-      institution: body.data.institution ?? '',
-      minClientVersion: body.data.min_client_version ?? '',
-      reason: '',
-    };
-  } catch {
-    return fail('The server could not be reached. Check the address and your network connection.');
-  }
-}
-
 function accessibilityProbe(): ProbeResult {
   const notes = ['Font scaling, light, dark and high-contrast themes and full keyboard operation are available.'];
   if (app.accessibilitySupportEnabled) notes.push('Assistive technology is active and supported.');
@@ -223,7 +205,15 @@ function registerIpc(): void {
   });
 
   handle(CHANNELS.setServerUrl, 'setServerUrl', senderPolicy, async ({ url }) => {
-    const result = await checkServer(url);
+    const result = await checkServer(url, {
+      serverLocked: config.serverLocked,
+      allowInsecureHttp: config.allowInsecureHttp,
+      fetch: (target, init) => net.fetch(target, init),
+      setPendingOrigin: (origin) => {
+        pendingServerOrigin = origin;
+      },
+      accept: (origin) => config.setServerOrigin(origin),
+    });
     // The Content Security Policy names the server, so the page is reloaded to pick it up.
     if (result.ok && mainWindow && !mainWindow.isDestroyed()) {
       setTimeout(() => mainWindow?.webContents.reload(), 50);

@@ -5,11 +5,14 @@ Step-by-step production deployment of SecureC Exam using the files in `infrastru
 
 > **Written but not run.** Nothing in this document has been executed. The Dockerfiles, both Compose
 > files, the nginx configuration, the worker entry point, the Prometheus configuration and the
-> backup scripts were written without a container runtime or a Linux host available. PostgreSQL
-> (including the migration's triggers), Redis (beyond an in-process fake) and the `isolate` sandbox
-> have never run. Image tags and package versions are unverified. A review of the files by reading
-> them found a number of defects, which have been corrected (section 15); the corrections have not
-> been run either. Do a complete rehearsal on scratch hosts, and the
+> backup scripts were written without a container runtime or a Linux host available. Redis
+> (beyond an in-process fake) and the `isolate` sandbox have never run. PostgreSQL has now been
+> run, on a Windows development instance only (`docs/POSTGRESQL_VALIDATION.md`), not in this
+> deployment. Two reviews of the files by reading them found defects, which have been corrected
+> (section 15 and `docs/DEPLOYMENT_VALIDATION.md`); image tags were checked to exist in their
+> registries on 2026-11-26, but nothing has been pulled, built or started, and the corrections
+> have not been run either. `docs/DEPLOYMENT_VALIDATION.md` has the scripted validation run for
+> a container host and the table of what must be observed. Do a complete rehearsal on scratch hosts, and the
 > [pre-go-live checklist](#14-pre-go-live-checklist), before any real examination.
 
 **Contents:** [1 Target layout](#1-target-layout),
@@ -28,7 +31,7 @@ Step-by-step production deployment of SecureC Exam using the files in `infrastru
 
 | Service | Image | Networks | Purpose |
 | --- | --- | --- | --- |
-| `proxy` | `nginx:1.27-alpine` | `edge`, `app` | TLS; publishes 443, 80 and `${SECUREC_INTERNAL_BIND:-127.0.0.1}:8443` |
+| `proxy` | `nginx:1.30-alpine` | `edge`, `app` | TLS; publishes 443, 80 and `${SECUREC_INTERNAL_BIND:-127.0.0.1}:8443` |
 | `admin-web` | built from `admin-web.Dockerfile` | `app` | Static portal on 8080 |
 | `api` | built from `backend.Dockerfile` | `app`, `data`, `egress` | Public API on 8000, `SECUREC_RUN_SCHEDULER=0` |
 | `scheduler` | same image | `data` | The one process with `SECUREC_RUN_SCHEDULER=1` |
@@ -70,6 +73,9 @@ These are substituted into the Compose files. Start from `.env.example`.
 | `SECUREC_LOGIN_RATE_PER_MINUTE` | server | no | Sign-in attempts per minute for one identifier (default 10). The brute-force control |
 | `SECUREC_LOGIN_RATE_PER_ADDRESS_PER_MINUTE` | server | no | Sign-in attempts per minute from one client address (default 600). Must exceed the largest group behind one address. See section 11 |
 | `SECUREC_DB_POOL_SIZE`, `SECUREC_DB_MAX_OVERFLOW` | server | no | Database connections per backend process (defaults 10 and 10). See section 12 |
+| `SECUREC_DB_CONNECT_TIMEOUT_SECONDS` | server | no | Seconds to wait for a database that is down or unreachable before answering 503 (default 5). Without a limit the driver waits 130 s and every request thread waits with it |
+| `SECUREC_DB_LOCK_TIMEOUT_SECONDS` | server | no | Longest wait for a row lock before answering 503 (default 20; 0 = no limit) |
+| `SECUREC_DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS` | server | no | PostgreSQL closes a connection that is idle inside a transaction this long, so a stuck request cannot hold a lock for ever (default 120; 0 = never) |
 | `SECUREC_INTERNAL_API_URL` | worker | yes | For example `https://exam-internal.example.edu:8443`. Must be `https` |
 | `SECUREC_WORKER_ID` | worker | yes when there is more than one worker host | Name the worker reports (Compose default `worker-1`). Must be different on every worker host |
 | `SECUREC_WORKER_CONCURRENCY` | worker | no | Parallel sandbox slots, 1 to 64 (Compose default 4) |
@@ -89,6 +95,7 @@ add others under `x-backend.environment` if you need them.
 | `SECUREC_ENV` | `development` | *set* `production` | `production` enables the start-up refusal in section 5 and HSTS |
 | `SECUREC_DATABASE_URL` | SQLite file | *set* | `postgresql+psycopg://...` |
 | `SECUREC_DB_POOL_SIZE`, `SECUREC_DB_MAX_OVERFLOW` | 10, 10 | *set* from `.env` | Connections per process: at most the sum, 20 by default. See section 12 |
+| `SECUREC_DB_CONNECT_TIMEOUT_SECONDS`, `SECUREC_DB_LOCK_TIMEOUT_SECONDS`, `SECUREC_DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS` | 5, 20, 120 | *set* from `.env` | How long a request may wait for the database, for a row lock, and how long a transaction may sit idle. A request that waits longer is answered `503 DATABASE_UNAVAILABLE` with `Retry-After` |
 | `SECUREC_REDIS_URL` | none | *set* | Required in production |
 | `SECUREC_SECRET_KEY`, `SECUREC_WORKER_TOKEN` | development values | *set* | See section 2 |
 | `SECUREC_ACCESS_TOKEN_TTL_SECONDS` | 900 | | Access token lifetime |
@@ -237,11 +244,15 @@ $W run --rm worker selftest
 $W up -d
 ```
 
-**What the image is.** `worker.Dockerfile` builds `isolate` (git tag `v2.0`, build argument
-`ISOLATE_REF`) from source, installs it setuid root as its documentation requires, and adds GCC and
-the worker. The entry point starts `isolate-cg-keeper` and then runs the worker as the unprivileged
-`worker` user. The container must be privileged because `isolate` creates namespaces and control
-groups for every program; that is why the VM, not the container, is the outer boundary.
+**What the image is.** `worker.Dockerfile` builds `isolate` from source at git tag `v2.7` (build
+arguments `ISOLATE_REF` and `ISOLATE_COMMIT`; the build fails if the tag no longer points at that
+commit), installs it setuid root as its documentation requires, and adds GCC and the worker. The
+entry point prepares the control groups that `isolate` needs itself (upstream's
+`isolate-cg-keeper` cannot do it inside a container), refuses to continue without cgroup v2 and a
+private cgroup namespace, and then runs the worker as the unprivileged `worker` user. The
+container must be privileged because `isolate` creates namespaces and control groups for every
+program; that is why the VM, not the container, is the outer boundary. None of this has run:
+see `docs/SANDBOX_VALIDATION.md`.
 
 **The mandatory self-test.** `selftest` runs ten functional probes and nine isolation probes. The
 isolation probes are hostile programs: a sleep past the wall-clock limit, memory exhaustion, a fork
@@ -321,9 +332,11 @@ through the proxy from the students' network at the expected class size and conf
 
 ## 12. Scaling
 
-- **API processes.** Each `api` container is one process. Add replicas with `--scale api=N`. After
-  changing the number, restart or reload `proxy`: nginx resolves the name `api` when it loads its
-  configuration.
+- **API processes.** Each `api` container is one process. Add replicas with `--scale api=N`. The
+  proxy is configured to look the name `api` up again every ten seconds (`resolver` and
+  `resolve` in `nginx.conf`), so new replicas should be picked up without a reload. That
+  behaviour is taken from the nginx documentation and has not been observed; if requests still
+  go only to the old replicas, reload `proxy`.
 - **Redis is what makes more than one API process correct.** WebSocket messages published in one
   process reach sockets held by another through Redis publish/subscribe, and rate-limit counters are
   shared through Redis. Production refuses to start without it. Redis holds nothing durable; if it
@@ -451,7 +464,7 @@ A review of the deployment files by reading them found the defects below. Each h
 
 **Still open:** everything in the notice at the top of this document; Python transitive
 dependencies are not pinned (`requirements.txt` says so); PostgreSQL's `max_connections` is not set
-by the Compose file; confirm with `docker compose ... config` that `SECUREC_INTERNAL_CA_BUNDLE`
-reaches the worker when set; and check in your staff's browsers that the dashboard's live updates
+by the Compose file; `SECUREC_INTERNAL_CA_BUNDLE` is now passed to the worker explicitly, which
+`docker compose ... config` should confirm; and check in your staff's browsers that the dashboard's live updates
 work, because the portal's end-to-end tests ran with the API on another origin, not same-origin
 under the deployment Content Security Policy.

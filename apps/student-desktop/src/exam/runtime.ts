@@ -18,6 +18,7 @@ import type {
   JobView,
   PaperQuestion,
   Receipt,
+  SecurityEventReport,
   SessionSocketMessage,
   SessionState,
   SessionView,
@@ -95,7 +96,12 @@ export class ExamRuntime {
   private heartbeatFailures = 0;
   private offlineSince: number | null = null;
   private focusAway = false;
-  private pendingVerdicts = 0;
+  /**
+   * Focus-loss reports the server has not dealt with yet, by event identifier. The editor stays
+   * locked while any is outstanding. An entry leaves when its event leaves the queue, whatever
+   * the server said about it (see `settleVerdicts`).
+   */
+  private readonly pendingVerdicts = new Set<string>();
   private timeUp = false;
   private submitting = false;
   private activeElsewhere = false;
@@ -106,6 +112,9 @@ export class ExamRuntime {
   private announcedMinutes = new Set<number>();
   private lastAnnouncementAt: string | undefined;
   private finishing: Promise<void> | null = null;
+  private enteringExamMode: Promise<void> | null = null;
+  /** The session state most recently acted on by `applySessionState`. */
+  private appliedState: SessionState;
 
   private constructor(
     private readonly api: ExamApi,
@@ -114,6 +123,7 @@ export class ExamRuntime {
     questions: PaperQuestion[],
   ) {
     this.sessionId = session.session_id;
+    this.appliedState = session.state;
     this.revisions = new RevisionManager({
       saveLocal: (record) => bridge().recoverySave({ sessionId: this.sessionId, ...record }),
       markLocalAcknowledged: (questionId, revisionNo) =>
@@ -127,6 +137,7 @@ export class ExamRuntime {
       send: (events) => this.api.sendEvents(this.sessionId, events),
       persist: (events) => bridge().eventQueueSave({ sessionId: this.sessionId, events }),
       onOutcome: (outcome, response) => this.handleOutcome(outcome, response),
+      onSettled: (events) => this.settleVerdicts(events),
       nowIso: () => new Date().toISOString(),
       isRetryable: retryable,
     });
@@ -210,7 +221,20 @@ export class ExamRuntime {
     }
   }
 
-  private async enterExamMode(): Promise<void> {
+  /**
+   * Ask the main process for examination mode. One request at a time: a heartbeat and a socket
+   * message can both report an active session while the first request is still being applied.
+   */
+  private enterExamMode(): Promise<void> {
+    if (this.enteringExamMode) return this.enteringExamMode;
+    const attempt = this.requestExamMode().finally(() => {
+      if (this.enteringExamMode === attempt) this.enteringExamMode = null;
+    });
+    this.enteringExamMode = attempt;
+    return attempt;
+  }
+
+  private async requestExamMode(): Promise<void> {
     const policy = this.store.get().session.policy;
     const result = await bridge()
       .enterExamMode({
@@ -222,7 +246,9 @@ export class ExamRuntime {
         maxDisplays: policy.max_displays,
       })
       .catch(() => null);
-    this.store.set({ examMode: result });
+    // An entry that did not take effect is shown as "Not active" and is tried again with the next
+    // report of an active session; it is never recorded as if examination mode were in force.
+    this.store.set({ examMode: result?.ok ? result : null });
   }
 
   private begin(): void {
@@ -276,6 +302,8 @@ export class ExamRuntime {
         idle_ms: this.activity.idleMs(),
         unsynced_revisions: this.revisions.pendingCount(),
       });
+      // The session may have ended while this request was on its way; its answer is then out of date.
+      if (this.disposed || this.finishing || this.store.get().finished) return;
       this.clock.sync(view.server_time, sentAt, performance.now());
       const wasOffline = this.store.get().connection !== 'online';
       this.heartbeatFailures = 0;
@@ -342,7 +370,7 @@ export class ExamRuntime {
       examStatus: state.session.exam_status,
       submitting: this.submitting,
       timeUp: this.timeUp,
-      focusAway: this.focusAway || this.pendingVerdicts > 0,
+      focusAway: this.focusAway || this.pendingVerdicts.size > 0,
       connection: state.connection,
       connectivityMode: policy.connectivity_mode,
       offlineSeconds,
@@ -355,6 +383,10 @@ export class ExamRuntime {
   // ----- server state -----------------------------------------------------
 
   private applySessionState(next: SessionState, reason: string): void {
+    // The end is final here. A late answer to a request made before the session ended (a
+    // heartbeat or an event report overtaken by the submission) must not revive the session
+    // and bring examination mode back after the student has been told it is over.
+    if (!isTerminal(next) && (this.finishing !== null || this.store.get().finished !== null)) return;
     const current = this.store.get().session;
     if (current.state !== next || current.reason !== reason) {
       this.store.set((s) => ({ session: { ...s.session, state: next, reason } }));
@@ -365,6 +397,17 @@ export class ExamRuntime {
     }
     if (next === 'EXAM_ACTIVE' && this.store.get().examMode === null && !this.disposed) {
       void this.enterExamMode();
+    }
+    // Compared with the state last applied here, not with the store: a heartbeat answer has
+    // already been merged into the store by the time this runs.
+    const before = this.appliedState;
+    this.appliedState = next;
+    if (next === 'EXAM_ACTIVE' && before !== 'EXAM_ACTIVE' && !this.disposed) {
+      // Back from a suspension or an authorised recovery: anything the server took only as a held
+      // copy meanwhile (work recovered after a crash, typically) is offered again so that it counts.
+      void this.revisions.reofferHeld().then((offered) => {
+        if (offered > 0 && !this.disposed) void this.revisions.sync();
+      });
     }
     this.recompute();
   }
@@ -406,13 +449,26 @@ export class ExamRuntime {
   }
 
   private handleOutcome(outcome: EventOutcome, response: EventsResponse): void {
-    if (outcome.category === 'APPLICATION_SWITCH_CONFIRMED' || outcome.category === 'EXAM_FOCUS_LOST' || outcome.category === 'SCREEN_LOCKED' || outcome.category === 'SYSTEM_SLEEP') {
-      this.pendingVerdicts = Math.max(0, this.pendingVerdicts - 1);
-    }
     if (outcome.message && !outcome.duplicate) {
       this.store.set({ warning: { title: 'Examination notice', message: outcome.message } });
     }
     this.applySessionState(response.state, response.reason);
+  }
+
+  /**
+   * Events that have left the queue no longer hold the editor locked.
+   *
+   * This is deliberately not tied to the outcome the server returns. An event the server had
+   * already recorded (its first answer was lost and the report was sent again) comes back as a
+   * duplicate with no category, and an event the server refuses comes back with no outcome at
+   * all. Counting outcomes by category left the editor locked for good in both cases.
+   */
+  private settleVerdicts(events: readonly SecurityEventReport[]): void {
+    let changed = false;
+    for (const event of events) {
+      if (this.pendingVerdicts.delete(event.client_event_id)) changed = true;
+    }
+    if (changed) this.recompute();
   }
 
   private async finish(state: SessionState, reason: string): Promise<void> {
@@ -440,10 +496,12 @@ export class ExamRuntime {
 
   // ----- security signals -------------------------------------------------
 
-  private report(event: NewEvent): void {
-    if (this.store.get().finished) return;
-    this.events.enqueue(event);
+  /** Queue an event for the server. Returns its identifier, or null when the session is over. */
+  private report(event: NewEvent): string | null {
+    if (this.store.get().finished) return null;
+    const id = this.events.enqueue(event);
     void this.events.flush();
+    return id;
   }
 
   private handleSignal(signal: SecuritySignal): void {
@@ -456,8 +514,7 @@ export class ExamRuntime {
         void this.revisions.flush();
         break;
       case 'focus-verdict': {
-        this.pendingVerdicts += 1;
-        this.report({
+        const id = this.report({
           category: signal.category,
           confidence: signal.confidence,
           detection_source: 'desktop:focus-monitor',
@@ -470,6 +527,7 @@ export class ExamRuntime {
             ...(signal.process ? { process: signal.process } : {}),
           },
         });
+        if (id) this.pendingVerdicts.add(id);
         break;
       }
       case 'focus-restored':

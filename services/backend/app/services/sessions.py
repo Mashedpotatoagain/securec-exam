@@ -267,6 +267,13 @@ def join(
         elif session.state == S.AUTHENTICATED.value:
             state_machine.transition(db, session, S.PREFLIGHT_PENDING, ActorType.STUDENT, user.id, "preflight started")
 
+    relaunched = not same_instance or session.client_launch_id != client_launch_id
+    if relaunched and S(session.state) in PRE_EXAM_STATES:
+        # A pass belongs to the launch that produced it. Without this, a student who had
+        # passed the checks but not yet entered the waiting room could join again from a
+        # new launch, or from another installation, and enter on the earlier pass.
+        session.preflight_passed_at = None
+
     session.client_launch_id = client_launch_id
     session.platform = platform
     session.os_version = os_version

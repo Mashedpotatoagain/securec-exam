@@ -31,7 +31,8 @@ class Settings(BaseSettings):
     # Storage
     database_url: str = "sqlite:///./.data/securec-dev.sqlite3"
     # Connections per process: pool_size + max_overflow. With N API processes plus the
-    # internal listener, (N + 1) x that must stay below PostgreSQL's max_connections.
+    # scheduler and the internal listener, (N + 2) x that must stay below PostgreSQL's
+    # max_connections.
     db_pool_size: int = 10
     db_max_overflow: int = 10
     # PostgreSQL only. Without a connection time-out the driver waits 130 s for a

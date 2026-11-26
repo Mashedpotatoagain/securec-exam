@@ -2,6 +2,12 @@
 
 Output is read through pipes with a hard cap, so nothing a sandboxed program
 writes is ever read back from a file it could have replaced with a link.
+
+Stopping a child comes in two forms. The development runner's child is the
+student program itself, so it is killed. The isolate runner's child is isolate,
+which supervises the program: killing isolate outright would leave it no chance
+to stop the program, write its metadata file or restore the box, so it is asked
+to stop first (see ``Handle``).
 """
 
 from __future__ import annotations
@@ -25,19 +31,29 @@ class Captured:
     killed: bool
 
 
-class Handle:
-    """Lets another thread stop the running process."""
+GRACE_SECONDS = 3.0
 
-    def __init__(self) -> None:
+
+class Handle:
+    """Lets another thread stop the running process.
+
+    ``graceful`` is for a child that supervises other processes (isolate). Such
+    a child is first asked to stop with SIGTERM, so that it can kill what it
+    supervises, wait for it, record what happened and tidy up. It is killed
+    outright only if it has not exited after ``GRACE_SECONDS``.
+    """
+
+    def __init__(self, graceful: bool = False) -> None:
         self._lock = threading.Lock()
         self._process: subprocess.Popen[bytes] | None = None
         self.kill_requested = False
+        self.graceful = graceful
 
     def attach(self, process: subprocess.Popen[bytes]) -> None:
         with self._lock:
             self._process = process
             if self.kill_requested:
-                _terminate(process)
+                _terminate(process, self.graceful)
 
     def detach(self) -> None:
         with self._lock:
@@ -47,13 +63,22 @@ class Handle:
         with self._lock:
             self.kill_requested = True
             if self._process is not None:
-                _terminate(self._process)
+                _terminate(self._process, self.graceful)
 
 
-def _terminate(process: subprocess.Popen[bytes]) -> None:
-    """Kill the process and, where the platform allows, its whole group."""
+def _terminate(process: subprocess.Popen[bytes], graceful: bool = False) -> None:
+    """Stop the process and, where the platform allows, its whole group."""
     if process.poll() is not None:
         return
+    if graceful and os.name == "posix":
+        try:
+            process.send_signal(signal.SIGTERM)
+            process.wait(timeout=GRACE_SECONDS)
+            return
+        except subprocess.TimeoutExpired:
+            pass  # it did not stop when asked: kill it below
+        except OSError:
+            pass
     try:
         if os.name == "posix":
             os.killpg(os.getpgid(process.pid), signal.SIGKILL)
@@ -132,21 +157,26 @@ def run_capped(
     for thread in threads:
         thread.start()
 
+    graceful = bool(handle is not None and handle.graceful)
     timed_out = False
     deadline = started + wall_timeout
     while process.poll() is None:
         if time.monotonic() >= deadline:
             timed_out = True
-            _terminate(process)
+            _terminate(process, graceful)
             break
         if kill_on_overflow and overflow.is_set():
-            _terminate(process)
+            _terminate(process, graceful)
             break
         time.sleep(0.01)
     try:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
         _terminate(process)
+        try:
+            process.wait(timeout=5)  # collect the exit status of the process just killed
+        except subprocess.TimeoutExpired:
+            pass
     for thread in threads:
         thread.join(timeout=5)
     for stream in (process.stdout, process.stderr):

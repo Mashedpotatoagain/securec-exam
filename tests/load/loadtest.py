@@ -611,7 +611,18 @@ def verify_integrity(database_url: str, exam_id: str, metrics: Metrics) -> dict[
         revisions_held = connection.execute(text(
             "select count(*) from code_revisions r join examination_sessions s on s.id = r.session_id "
             "where s.exam_id = cast(:e as uuid)"), exam).scalar()
+        # How long a student's compile or run waited before a worker took it, from the server's own timestamps.
+        waited = connection.execute(text(
+            "select count(*), "
+            "percentile_cont(0.5) within group (order by extract(epoch from claimed_at - created_at) * 1000), "
+            "percentile_cont(0.95) within group (order by extract(epoch from claimed_at - created_at) * 1000), "
+            "max(extract(epoch from claimed_at - created_at) * 1000) "
+            "from compilation_jobs where exam_id = cast(:e as uuid) and kind <> 'EVALUATE' and claimed_at is not null"), exam).one()
     engine.dispose()
+    queue_delay = None
+    if waited[0]:
+        queue_delay = {"jobs": int(waited[0]), "p50_ms": round(float(waited[1]), 1), "p95_ms": round(float(waited[2]), 1),
+                       "max_ms": round(float(waited[3]), 1)}
 
     lost = [key for key, (_, digest) in metrics.acknowledged.items() if latest.get(key) != digest]
     confirmed = set(metrics.receipts)
@@ -628,6 +639,7 @@ def verify_integrity(database_url: str, exam_id: str, metrics: Metrics) -> dict[
             if session in confirmed and files.get((session, question)) != digest),
         "revisions_held": int(revisions_held or 0),
         "sessions_with_a_submission": len(submissions),
+        "interactive_job_queue_delay_ms": queue_delay,
     }
 
 

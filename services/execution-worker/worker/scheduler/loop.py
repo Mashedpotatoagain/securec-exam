@@ -1,4 +1,4 @@
-"""The worker's main loop: self-test, heartbeat, claim, execute, report."""
+"""The worker's main loop: reset the sandbox, self-test, heartbeat, claim, execute, report."""
 
 from __future__ import annotations
 
@@ -32,15 +32,35 @@ class Worker:
         enforced = self.sandbox.info.enforces
         return all(enforced.get(key) for key in ("network", "filesystem", "memory", "processes"))
 
+    def recover(self) -> None:
+        """Reset whatever an earlier worker process left in this worker's boxes.
+
+        Only a sandbox that keeps state outside the worker process (isolate)
+        offers this. A failure here is logged and not fatal by itself: the
+        self-test that follows decides whether the sandbox is fit for jobs.
+        """
+        recover = getattr(self.sandbox, "recover", None)
+        if recover is None:
+            return
+        try:
+            recover()
+        except Exception as exc:
+            log.error("could not reset the sandbox after an earlier run: %s", exc)
+
     def run_selftest(self) -> bool:
         """Run the probes and decide whether this worker may accept jobs.
 
         A production worker must pass every probe, including the isolation
         probes. The development runner cannot isolate, so only its functional
         probes are run, and it is never accepted in production (the
-        configuration check already refuses it there).
+        configuration check already refuses it there). A self-test that cannot
+        be completed counts as failed.
         """
-        results = selftest.run_probes(self.sandbox, slot=0, only_functional=not self.isolating)
+        try:
+            results = selftest.run_probes(self.sandbox, slot=0, only_functional=not self.isolating)
+        except Exception as exc:
+            log.exception("the self-test could not be completed")
+            results = [selftest.ProbeResult("selftest", True, False, f"could not be completed: {type(exc).__name__}: {exc}")]
         self.selftest_summary = selftest.summarise(results)
         for result in results:
             if not result.passed:
@@ -114,6 +134,7 @@ class Worker:
 
     def serve(self) -> int:
         """Run until stopped. Returns a process exit status."""
+        self.recover()
         if not self.run_selftest():
             # Report the failure so the dashboard shows the worker as unavailable,
             # and do not claim any jobs.

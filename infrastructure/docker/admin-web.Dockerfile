@@ -37,7 +37,9 @@ RUN npm ci --no-audit --no-fund --include-workspace-root \
 ENV VITE_API_BASE_URL=""
 RUN npm run build -w @securec/admin-web
 
-FROM nginx:1.27-alpine
+# The stable nginx branch (1.27 was a mainline branch that ended in April 2025).
+# Keep the "-alpine" variant: the Compose health check uses the curl it ships.
+FROM nginx:1.30-alpine
 COPY infrastructure/nginx/admin-static.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/admin-web/dist /usr/share/nginx/html
 EXPOSE 8080

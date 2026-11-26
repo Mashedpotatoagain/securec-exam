@@ -162,6 +162,50 @@ describe('autosave', () => {
     expect(status.message).toContain('not accepting changes');
   });
 
+  it('offers held work again once the session is active, so recovered work is not left out of the submission', async () => {
+    const { manager, uploads, local, state } = harness();
+    // Q1 was finished before the crash and its last edit never reached the server; Q2 is in step.
+    await manager.init(Q1, { source: 'recovered after a crash', lastRevisionNo: 4, synced: false, unsynced: { revisionNo: 6, createdAt: '2025-12-31T23:59:00Z' } });
+    await manager.init(Q2, { source: 'unchanged', lastRevisionNo: 2, synced: true });
+    // The session is awaiting recovery, so the server keeps the upload for review and does not use it.
+    state.respond = (items) => items.map((item) => ({ question_id: item.question_id, revision_no: item.revision_no, status: 'QUARANTINED' as const }));
+    await manager.sync();
+    expect(manager.status().state).toBe('held');
+    expect(await manager.sync()).toBe(true); // nothing is offered again while the session is held
+    expect(uploads).toHaveLength(1);
+
+    // An invigilator authorises the recovery. The student never touches Q1 again.
+    state.respond = null;
+    expect(await manager.reofferHeld()).toBe(1);
+    expect(manager.status()).toMatchObject({ state: 'unsynced', pending: 1 });
+    expect(await manager.sync()).toBe(true);
+    expect(uploads[1]).toHaveLength(1);
+    expect(uploads[1]?.[0]).toMatchObject({ question_id: Q1, revision_no: 7, source: 'recovered after a crash', origin: 'OFFLINE_BUFFERED' });
+    expect(local.at(-1)).toMatchObject({ questionId: Q1, revisionNo: 7, source: 'recovered after a crash' });
+    expect(manager.status().state).toBe('saved');
+    // Once is enough: nothing is held any more.
+    expect(await manager.reofferHeld()).toBe(0);
+    expect(uploads).toHaveLength(2);
+  });
+
+  it('does not offer again what the student has already replaced or what the server already uses', async () => {
+    const { manager, uploads, state } = harness();
+    await manager.init(Q1, { source: '', lastRevisionNo: 0, synced: true });
+    manager.setSource(Q1, 'typed while suspended');
+    state.respond = (items) => items.map((item) => ({ question_id: item.question_id, revision_no: item.revision_no, status: 'QUARANTINED' as const }));
+    await manager.flush();
+    state.respond = null;
+    manager.setSource(Q1, 'typed after the session resumed'); // a newer edit is on its way already
+    expect(await manager.reofferHeld()).toBe(0);
+    await manager.flush();
+    expect(uploads.at(-1)?.[0]).toMatchObject({ revision_no: 2, source: 'typed after the session resumed', origin: 'ONLINE' });
+    // And with nothing held at all, the call does nothing.
+    const fresh = harness();
+    await fresh.manager.init(Q1, { source: 'a', lastRevisionNo: 1, synced: true });
+    expect(await fresh.manager.reofferHeld()).toBe(0);
+    expect(fresh.uploads).toEqual([]);
+  });
+
   it('restores unsynchronised work found on this computer and uploads it as offline work', async () => {
     const { manager, uploads } = harness();
     await manager.init(Q1, { source: 'recovered after a crash', lastRevisionNo: 4, synced: false, unsynced: { revisionNo: 6, createdAt: '2025-12-31T23:59:00Z' } });
@@ -275,12 +319,18 @@ describe('event queue', () => {
     const sent: SecurityEventReport[][] = [];
     const persisted: number[] = [];
     const outcomes: string[] = [];
-    const state = { fail: null as null | 'network' | 'invalid' };
+    const settled: string[] = [];
+    const state = { fail: null as null | 'network' | 'invalid', duplicates: false };
     const queue = new EventQueue({
       send: async (events) => {
         if (state.fail === 'network') throw new ApiError(0, 'NETWORK_ERROR', 'unreachable');
         if (state.fail === 'invalid') throw new ApiError(422, 'CATEGORY_NOT_REPORTABLE', 'no');
         sent.push(events);
+        if (state.duplicates) {
+          // What the server answers for an event it has already recorded: no category at all.
+          const results = events.map(() => ({ event_id: 'e', duplicate: true, action: 'WARN_CONTINUE', message: '', category: null }));
+          return { state: 'EXAM_ACTIVE', reason: '', results } as unknown as EventsResponse;
+        }
         return {
           state: 'EXAM_ACTIVE',
           reason: '',
@@ -291,10 +341,11 @@ describe('event queue', () => {
         persisted.push(events.length);
       },
       onOutcome: (outcome) => outcomes.push(outcome.action),
+      onSettled: (events) => settled.push(...events.map((e) => e.client_event_id)),
       nowIso: () => '2026-01-01T00:00:00Z',
       isRetryable: (error) => error instanceof ApiError && (error.isNetwork || error.status === 429 || error.status >= 500),
     });
-    return { queue, sent, persisted, outcomes, state };
+    return { queue, sent, persisted, outcomes, settled, state };
   }
 
   it('persists each event, delivers it, and reports what the server applied', async () => {
@@ -342,6 +393,42 @@ describe('event queue', () => {
     for (let i = 0; i < 60; i += 1) queue.enqueue(event);
     await queue.flush();
     expect(sent.map((batch) => batch.length)).toEqual([25, 25, 10]);
+  });
+
+  it('says when an event has left the queue, but not while it is still waiting to be sent', async () => {
+    const { queue, settled, state } = queueHarness();
+    state.fail = 'network';
+    const id = queue.enqueue(event);
+    await queue.flush();
+    expect(settled).toEqual([]); // still queued: whatever waits on it keeps waiting
+    state.fail = null;
+    await queue.flush();
+    expect(settled).toEqual([id]);
+  });
+
+  it('settles an event the server answers only as a duplicate, which carries no category', async () => {
+    // The first answer was lost on the way back, so the report is sent again and the server
+    // recognises it. Nothing may be left waiting for an outcome that names the category.
+    const { queue, settled, state } = queueHarness();
+    state.duplicates = true;
+    const id = queue.enqueue({ ...event, category: 'EXAM_FOCUS_LOST' });
+    expect(await queue.flush()).toBe(true);
+    expect(settled).toEqual([id]);
+  });
+
+  it('settles events the server refuses and events pushed out of a full queue', async () => {
+    const refused = queueHarness();
+    refused.state.fail = 'invalid';
+    const id = refused.queue.enqueue(event);
+    await refused.queue.flush();
+    expect(refused.settled).toEqual([id]);
+
+    const full = queueHarness();
+    full.state.fail = 'network';
+    const first = full.queue.enqueue(event);
+    for (let i = 0; i < 500; i += 1) full.queue.enqueue(event);
+    expect(full.queue.size).toBe(500);
+    expect(full.settled).toEqual([first]); // the oldest was dropped to make room, and that is reported
   });
 });
 

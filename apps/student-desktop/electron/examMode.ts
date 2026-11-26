@@ -56,6 +56,10 @@ export class ExamMode {
   private knownMatches = new Set<string>();
   private lastDisplayCount = 0;
   private disposers: (() => void)[] = [];
+  /** The request to enter that is still being applied, if any. */
+  private entering: Promise<ExamModeResult> | null = null;
+  /** Counts releases, so that an entry overtaken by `leave()` can tell and install nothing more. */
+  private releases = 0;
 
   constructor(
     private readonly window: () => BrowserWindow | null,
@@ -69,40 +73,117 @@ export class ExamMode {
     return this.active;
   }
 
-  /** Whether this platform can exclude a window from screen capture. */
-  static contentProtectionSupport(platform: NodeJS.Platform, windowsBuild: number | null): { status: CapabilityStatus; detail: string } {
+  /**
+   * Whether this platform can exclude a window from screen capture.
+   *
+   * This describes the platform. Nothing is applied here and no capture tool is tried, so the
+   * wording says "can", not "is". `requestable` says whether entering examination mode asks the
+   * operating system for the exclusion at all.
+   *
+   * macOS is reported as unverifiable, not as a pass: the window is marked as not shareable, but
+   * capture built on ScreenCaptureKit records it regardless, and the application cannot tell.
+   */
+  static contentProtectionSupport(
+    platform: NodeJS.Platform,
+    windowsBuild: number | null,
+  ): { status: CapabilityStatus; detail: string; requestable: boolean } {
     if (platform === 'win32') {
       return windowsBuild !== null && windowsBuild >= 19041
-        ? { status: 'SUPPORTED_ACTIVE', detail: 'The examination window is excluded from screen capture.' }
-        : { status: 'UNSUPPORTED', detail: 'Excluding a window from capture needs Windows 10 version 2004 or later.' };
+        ? {
+            status: 'SUPPORTED_ACTIVE',
+            requestable: true,
+            detail:
+              'This version of Windows can exclude the examination window from screen capture. The exclusion is switched on ' +
+              'when the examination starts, if the examination asks for it. This check does not test it.',
+          }
+        : { status: 'UNSUPPORTED', requestable: false, detail: 'Excluding a window from capture needs Windows 10 version 2004 or later.' };
     }
     if (platform === 'darwin') {
       return {
-        status: 'SUPPORTED_ACTIVE',
-        detail: 'The examination window is marked as not shareable. Some capture tools on recent macOS may still record it.',
+        status: 'UNABLE_TO_VERIFY',
+        requestable: true,
+        detail:
+          'The examination window is marked as not shareable when the examination starts, but capture tools on recent macOS ' +
+          'may still record it. Whether it is hidden from capture cannot be determined.',
       };
     }
-    return { status: 'UNSUPPORTED', detail: 'This platform cannot exclude a window from screen capture.' };
+    return { status: 'UNSUPPORTED', requestable: false, detail: 'This platform cannot exclude a window from screen capture.' };
   }
 
-  async enter(options: ExamModeOptions, windowsBuild: number | null): Promise<ExamModeResult> {
+  /**
+   * What can be said after asking for the exclusion: what the window itself reports. It is not a
+   * test against any capture tool.
+   */
+  private static requestedProtection(
+    win: Pick<BrowserWindow, 'isContentProtected'>,
+    platformStatus: CapabilityStatus,
+  ): { status: CapabilityStatus; detail: string } {
+    let reported = false;
+    try {
+      reported = win.isContentProtected();
+    } catch {
+      reported = false;
+    }
+    if (!reported) {
+      return { status: 'UNABLE_TO_VERIFY', detail: 'Screen-capture exclusion was requested, but the window does not report it as switched on.' };
+    }
+    return platformStatus === 'SUPPORTED_ACTIVE'
+      ? { status: 'SUPPORTED_ACTIVE', detail: 'Screen-capture exclusion is switched on for the examination window.' }
+      : {
+          status: platformStatus,
+          detail: 'The examination window is marked as not shareable. Capture tools on recent macOS may still record it.',
+        };
+  }
+
+  /**
+   * Apply examination mode.
+   *
+   * A request that arrives while an earlier one is still being applied shares its result. A
+   * heartbeat and a socket message can both announce the same change of state within the few
+   * seconds an entry takes; without this the second request would release the window, apply it
+   * again, and leave two sets of observers and two foreground helpers behind.
+   */
+  enter(options: ExamModeOptions, windowsBuild: number | null): Promise<ExamModeResult> {
+    if (this.entering) return this.entering;
+    const attempt = this.apply(options, windowsBuild).finally(() => {
+      if (this.entering === attempt) this.entering = null;
+    });
+    this.entering = attempt;
+    return attempt;
+  }
+
+  private async apply(options: ExamModeOptions, windowsBuild: number | null): Promise<ExamModeResult> {
     const win = this.window();
     if (!win) {
       return { ok: false, kiosk: false, simulated: this.dryRun, contentProtection: 'UNABLE_TO_VERIFY', foregroundDetection: 'UNABLE_TO_VERIFY', detail: 'No window.' };
     }
     if (this.active) this.leave('re-entering');
+    // `leave()` may run while this entry is waiting (submission, emergency exit, a hung window).
+    // From then on nothing more is installed: the release has already undone what there was.
+    const releasesAtStart = this.releases;
+    const released = () => this.releases !== releasesAtStart;
+    const abandoned = (): ExamModeResult => ({
+      ok: false,
+      kiosk: false,
+      simulated: this.dryRun,
+      contentProtection: 'UNABLE_TO_VERIFY',
+      foregroundDetection: 'UNABLE_TO_VERIFY',
+      detail: 'Examination mode was released before it had been fully applied.',
+    });
     this.options = options;
     this.active = true;
     this.knownMatches.clear();
     this.lastDisplayCount = screen.getAllDisplays().length;
 
-    let protection = ExamMode.contentProtectionSupport(process.platform, windowsBuild);
-    if (!options.contentProtection) {
-      protection = { status: 'UNSUPPORTED', detail: 'Screen-capture protection is turned off for this examination.' };
-    }
+    const support = ExamMode.contentProtectionSupport(process.platform, windowsBuild);
+    let protection: { status: CapabilityStatus; detail: string } = options.contentProtection
+      ? { status: support.status, detail: support.detail }
+      : { status: 'UNSUPPORTED', detail: 'Screen-capture protection is turned off for this examination.' };
 
     if (!this.dryRun) {
-      win.setContentProtection(options.contentProtection && protection.status === 'SUPPORTED_ACTIVE');
+      const requestProtection = options.contentProtection && support.requestable;
+      win.setContentProtection(requestProtection);
+      if (requestProtection) protection = ExamMode.requestedProtection(win, support.status);
       win.setMinimizable(false);
       win.setMaximizable(false);
       win.setResizable(false);
@@ -113,6 +194,7 @@ export class ExamMode {
     }
     // Asking for kiosk mode is not the same as being in it: check, and say so if it did not happen.
     const kiosk = this.dryRun ? false : await ExamMode.confirmKiosk(win);
+    if (released()) return abandoned();
 
     // Observers. Each registration records how to undo itself.
     const onBlur = () => this.handleBlur();
@@ -171,15 +253,22 @@ export class ExamMode {
       screen.removeListener('display-removed', onDisplays);
     });
 
-    this.probe = this.adapter?.createForegroundProbe() ?? null;
+    const probe = this.adapter?.createForegroundProbe() ?? null;
+    this.probe = probe;
     let foreground: CapabilityStatus = 'UNSUPPORTED';
-    if (this.probe?.supported) {
-      await this.probe.start().catch(() => undefined);
-      foreground = this.probe.supported ? 'SUPPORTED_ACTIVE' : 'UNABLE_TO_VERIFY';
+    if (probe?.supported) {
+      await probe.start().catch(() => undefined);
+      if (released()) {
+        // The release stopped the probe before it had finished starting; make sure it stays stopped.
+        probe.stop();
+        return abandoned();
+      }
+      foreground = probe.supported ? 'SUPPORTED_ACTIVE' : 'UNABLE_TO_VERIFY';
     }
 
     // Establish what is already running so only new arrivals are reported later.
     await this.scan(true);
+    if (released()) return abandoned();
     this.scanTimer = setInterval(() => void this.scan(false), RUNTIME_SCAN_MS);
 
     return {
@@ -210,6 +299,7 @@ export class ExamMode {
   leave(reason: string): void {
     const wasActive = this.active;
     this.active = false;
+    this.releases += 1;
     for (const timer of this.timers.splice(0)) clearTimeout(timer);
     if (this.scanTimer) clearInterval(this.scanTimer);
     this.scanTimer = null;
@@ -225,16 +315,22 @@ export class ExamMode {
     this.options = null;
     const win = this.window();
     if (win && !win.isDestroyed() && !this.dryRun) {
-      try {
-        win.setKiosk(false);
-        win.setAlwaysOnTop(false);
-        win.setContentProtection(false);
-        win.setResizable(true);
-        win.setMinimizable(true);
-        win.setMaximizable(true);
-        win.setClosable(true);
-      } catch {
-        /* best effort: releasing must never throw */
+      // Each restriction is released on its own: one call that fails must not leave the others in force.
+      const steps: (() => void)[] = [
+        () => win.setKiosk(false),
+        () => win.setAlwaysOnTop(false),
+        () => win.setContentProtection(false),
+        () => win.setResizable(true),
+        () => win.setMinimizable(true),
+        () => win.setMaximizable(true),
+        () => win.setClosable(true),
+      ];
+      for (const step of steps) {
+        try {
+          step();
+        } catch {
+          /* best effort: releasing must never throw */
+        }
       }
     }
     if (wasActive) this.send({ type: 'exam-mode-released', reason });

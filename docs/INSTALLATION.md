@@ -48,10 +48,11 @@ test of the files themselves, on a machine that holds no real data:
 | macOS and Linux clients | the platform adapters and the DMG, AppImage and DEB installers |
 | Code signing and notarisation | not configured |
 
-Image tags and package versions in those files (`postgres:18-alpine`, `redis:8-alpine`,
-`nginx:1.27-alpine`, `python:3.13-slim-bookworm`, `node:24-bookworm-slim`, isolate `v2.0`, the
-Prometheus exporter tags) were written from memory of upstream naming and are **unverified**. Check
-each one exists before you rely on it.
+Image tags in those files (`postgres:18-alpine`, `redis:8-alpine`, `nginx:1.30-alpine`,
+`python:3.13-slim-bookworm`, `node:24-bookworm-slim`, the Prometheus exporter tags) and the
+`isolate` tag (`v2.7`, also pinned by commit) were checked to exist upstream on 2026-11-26.
+**Nothing has been pulled or built**: system package names inside the images, and whether each
+image builds, are still unverified. See `docs/DEPLOYMENT_VALIDATION.md`.
 
 Test results are in [TESTING_REPORT.md](TESTING_REPORT.md), measured load in
 [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md), and everything that is missing or unproven in

@@ -191,6 +191,8 @@ def record_event(
                 "action": existing.enforcement_action,
                 "state": session.state,
                 "message": "",
+                # The client matches answers to what it sent by category.
+                "category": existing.category,
             }
 
     severity = policy_service.DEFAULT_SEVERITY.get(category, Severity.LOW)
