@@ -109,6 +109,42 @@ MUTATIONS = [
         "        if False:\n",
         "tests/test_jobs.py::test_production_gives_jobs_only_to_an_isolating_worker_that_passed",
     ),
+    # Found during the production-readiness cycle.
+    (
+        "live updates are received again after the connection to Redis is lost",
+        "app/services/realtime.py",
+        "                await asyncio.sleep(delay)\n                delay = min(delay * 2, RESUBSCRIBE_MAX_SECONDS)\n",
+        "                return\n",
+        "tests/test_redis_paths.py::test_the_listener_subscribes_again_after_the_connection_is_lost",
+    ),
+    (
+        "a publish that cannot reach Redis is delivered to this process's own sockets",
+        "app/services/realtime.py",
+        "                self._unavailable_until = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS\n",
+        "                return\n",
+        "tests/test_redis_paths.py::test_a_publish_that_cannot_reach_redis_is_delivered_here_and_redis_is_left_alone_for_a_while",
+    ),
+    (
+        "work held while a session awaited recovery counts once the session accepts changes",
+        "app/services/revisions.py",
+        "            elif existing.quarantined and not quarantine:\n",
+        "            elif False:\n",
+        "tests/test_readiness_findings.py::test_work_recovered_while_awaiting_recovery_is_in_the_submission_once_recovery_is_authorised",
+    ),
+    (
+        "a preflight pass does not carry over to another launch",
+        "app/services/sessions.py",
+        "    if relaunched and S(session.state) in PRE_EXAM_STATES:\n",
+        "    if False:\n",
+        "tests/test_readiness_findings.py::test_a_preflight_pass_does_not_carry_over_to_another_launch_before_the_start",
+    ),
+    (
+        "a database failure is answered as temporary (503), not as a broken request",
+        "app/core/errors.py",
+        "DATABASE_UNAVAILABLE",
+        "INTERNAL_ERROR_X",
+        "tests/test_readiness_findings.py::test_a_database_failure_is_answered_as_temporary_not_as_a_broken_request",
+    ),
 ]
 
 

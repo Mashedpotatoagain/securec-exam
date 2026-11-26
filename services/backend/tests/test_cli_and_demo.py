@@ -192,6 +192,25 @@ def test_the_pilot_papers_import_as_they_are(world, name: str, questions: int, c
     assert all(q["hidden_case_count"] == 5 for q in listed)
 
 
+def test_import_questions_reads_a_paper_from_standard_input(world, capsys, monkeypatch) -> None:
+    """In the deployed stack the file is on the host and the command runs in a read-only container."""
+    import io
+    import types
+
+    exam_id = world.create_exam()
+    paper = (PRACTICE_PAPER.parent / "pilot" / "pilot_a_exam.json").read_bytes()
+    monkeypatch.setattr(cli.sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(paper)))
+    assert cli.main(["import-questions", "--exam", exam_id, "--file", "-"]) == 0
+    assert "Imported 3 question(s) with 21 test case(s)" in capsys.readouterr().out
+    assert len(world.instructor.get(f"/exams/{exam_id}/questions").json()["data"]) == 3
+    audited = world.instructor.get(f"/exams/{exam_id}/audit").json()["data"]
+    assert [row["details"]["file"] for row in audited if row["action"] == "question.import"] == ["standard input"]
+
+    monkeypatch.setattr(cli.sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(b"not a paper")))
+    assert cli.main(["import-questions", "--exam", exam_id, "--file", "-", "--append"]) == 1
+    assert "Could not read standard input" in capsys.readouterr().err
+
+
 def test_import_questions_stores_nothing_from_a_file_with_a_mistake(world, tmp_path) -> None:
     exam_id = world.create_exam()
     paper = json.loads(PRACTICE_PAPER.read_text(encoding="utf-8"))

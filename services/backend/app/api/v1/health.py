@@ -49,7 +49,7 @@ def ready(db: Session = Depends(get_db)):
         try:
             import redis
 
-            redis.Redis.from_url(settings.redis_url, socket_timeout=2).ping()
+            redis.Redis.from_url(settings.redis_url, socket_timeout=2, socket_connect_timeout=2).ping()
             checks["redis"] = "ok"
         except Exception:
             checks["redis"] = "unavailable"

@@ -11,24 +11,25 @@ assign staff. For the instructor and the system administrator. Plan:
 
 ## What the command line can and cannot do
 
-`python -m app.cli` has six commands: `migrate`, `create-admin`, `check-config`,
-`export-openapi`, `seed-demo` and `reset-demo`. In the deployed stack they are run inside the API
-container:
+`python -m app.cli` has seven commands: `migrate`, `create-admin`, `check-config`,
+`export-openapi`, `import-questions`, `seed-demo` and `reset-demo`. In the deployed stack they are
+run inside the API container:
 
 ```sh
 docker compose --env-file .env -f infrastructure/deployment/docker-compose.prod.yml exec api python -m app.cli check-config
 ```
 
-**There is no command that creates an examination, imports a roster, issues credentials or
-imports questions.** All four are done in the portal. In particular:
+**There is no command that creates an examination, imports a roster or issues credentials.**
+Those are done in the portal. Questions can be entered in the portal or loaded from a paper file:
 
-- **Release 0.1.0 has no bulk import of questions.** `seed-demo` is the only code that reads a
-  paper file. It reads one fixed file, `practice_exam.json`, only in demonstration mode, and it
+- **`import-questions` loads a paper file into an examination that has not started** (step 3). It
+  was added during the production-readiness work, after the pilot pack found that 21 to 42 test
+  cases per pilot would otherwise be typed by hand. Status: Tested in development (the backend
+  suite imports all three pilot papers, on SQLite and on PostgreSQL); it has not been run in the
+  deployed stack.
+- `seed-demo` also reads a paper file, but only one fixed file, only in demonstration mode, and it
   creates accounts with published passwords. It is refused in production and must never be run on
-  the pilot server. The pilot papers are therefore typed into the **Questions** tab (step 3).
-- The same can be done through the API (`POST /api/v1/exams/{exam_id}/questions`, then
-  `POST /api/v1/questions/{question_id}/test-cases`; see
-  [API documentation](../API_DOCUMENTATION.md)). No script for this exists. Status: Not implemented.
+  the pilot server.
 
 ## 1. System administrator, once
 
@@ -76,6 +77,32 @@ imports questions.** All four are done in the portal. In particular:
 ## 3. Enter the questions
 
 The papers are `sample-data/pilot/pilot_a_exam.json`, `pilot_b_exam.json` and `pilot_c_exam.json`.
+
+### 3.1 Load the paper file (recommended)
+
+The examination's id is the identifier in its portal address
+(`.../exams/3f0c.../setup`). On the server, from the directory that holds the deployment's `.env`:
+
+```sh
+docker compose --env-file .env -f infrastructure/deployment/docker-compose.prod.yml exec -T api \
+  python -m app.cli import-questions --exam EXAM_ID --file - < sample-data/pilot/pilot_a_exam.json
+```
+
+`--file -` reads the paper from standard input, because the file is on the host and the container's
+file system is read-only. The command prints, for Pilot A, `Imported 3 question(s) with 21 test
+case(s), 30 marks in total.` (Pilot B: 4 and 28, 60 marks; Pilot C: 6 and 42, 100 marks.)
+
+- It refuses an examination that has started, and one that already has questions unless `--append`
+  is given. A paper with a mistake anywhere is refused as a whole, naming the question; nothing
+  from it is stored.
+- The import is recorded in the examination's audit log (`question.import`, with the file name and
+  the counts, not the contents).
+- [ ] Then do the checks at the end of section 3.2: the cards, the leading spaces in Pilot B
+      question 3, and the reference answer during the pilot. The second-person read-back is not
+      needed for an imported paper; open two or three test cases instead to see they are whole.
+
+### 3.2 Or enter the paper by hand
+
 In the files, line breaks are written as `\n`. To read a paper as plain text, run these from the
 repository root on a machine that has the development environment (both were run for this guide):
 
@@ -120,15 +147,15 @@ Every question has 2 sample and 5 hidden cases.
 
 - [ ] Each card reads, for example, *10 marks · 2 sample cases · 5 hidden cases*.
 - [ ] Some inputs of Pilot B question 3 begin with spaces on purpose. Check they survived.
-- [ ] **A second person reads every test case back** from the **Questions** tab against the file.
-      Nothing in the system compares what was typed with the file.
+- [ ] After typing, **a second person reads every test case back** from the **Questions** tab
+      against the file. Nothing in the system compares what was typed with the file.
 - [ ] The check during the pilot is the reference answer described in
       [PILOT_EXAM_PLAN.md](../PILOT_EXAM_PLAN.md), section 8: one staff member types the reference
       solution of question 1 (`sample-data/pilot/reference_solutions/`); **Run sample tests** passes
       both samples, and after the end **Submissions** shows 7/7 tests for that file.
 
-Questions cannot be copied from one examination to another. A rehearsal examination needs its
-questions typed again.
+Questions cannot be copied from one examination to another in the portal. For a rehearsal
+examination, load the same paper file again into the new examination (section 3.1).
 
 ## 4. Import the roster
 

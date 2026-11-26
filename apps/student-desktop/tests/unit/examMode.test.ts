@@ -20,8 +20,11 @@ import type { PlatformAdapter } from '../../platform/types';
 // registrations, so a test can tell whether every observer was removed again.
 const os = vi.hoisted(() => {
   const counts = { power: 0, display: 0 };
+  /** How many displays the operating system reports; a test changes it. */
+  const connected = { displays: 1 };
   return {
     counts,
+    connected,
     powerMonitor: {
       on: () => {
         counts.power += 1;
@@ -31,7 +34,7 @@ const os = vi.hoisted(() => {
       },
     },
     screen: {
-      getAllDisplays: () => [{}],
+      getAllDisplays: () => Array.from({ length: connected.displays }, () => ({})),
       on: () => {
         counts.display += 1;
       },
@@ -136,13 +139,15 @@ function fakeWindow(options: WindowOptions = {}) {
 /** An adapter whose foreground probe finishes starting only when the test says so. */
 function fakeAdapter(holdProbeStart = false) {
   const probes: { finishStarting: () => void; stop: ReturnType<typeof vi.fn> }[] = [];
+  /** The names the operating system would list as running; a test changes it in place. */
+  const running = ['explorer', 'code'];
   const adapter: PlatformAdapter = {
     platform: 'windows',
     describe: async () => 'Windows 11',
     operatingSystem: async () => ({ status: 'SUPPORTED_ACTIVE', detail: '' }),
     virtualMachine: async () => ({ status: 'SUPPORTED_ACTIVE', detail: '' }),
     remoteSession: async () => ({ status: 'SUPPORTED_ACTIVE', detail: '' }),
-    runningProcessNames: async () => ['explorer', 'code'],
+    runningProcessNames: async () => [...running],
     createForegroundProbe: () => {
       let finishStarting: () => void = () => undefined;
       const started = holdProbeStart
@@ -155,15 +160,15 @@ function fakeAdapter(holdProbeStart = false) {
       return { supported: true, unsupportedReason: '', start: () => started, sample: async () => ({ kind: 'self' as const, process: '' }), stop };
     },
   };
-  return { adapter, probes };
+  return { adapter, probes, running };
 }
 
 function harness(windowOptions: WindowOptions = {}, config: { holdProbeStart?: boolean; dryRun?: boolean } = {}) {
   const window = fakeWindow(windowOptions);
-  const { adapter, probes } = fakeAdapter(config.holdProbeStart);
+  const { adapter, probes, running } = fakeAdapter(config.holdProbeStart);
   const signals: SecuritySignal[] = [];
   const mode = new ExamMode(() => window.win, adapter, (signal) => signals.push(signal), config.dryRun ?? false);
-  return { mode, window, probes, signals };
+  return { mode, window, probes, signals, running };
 }
 
 /** Let everything that is ready to run, run. Works with real and with fake timers. */
@@ -176,6 +181,7 @@ describe('examination mode on a window', () => {
     vi.useRealTimers();
     os.counts.power = 0;
     os.counts.display = 0;
+    os.connected.displays = 1;
   });
 
   it('asks the window for kiosk mode on top of everything, and reports it only once the window confirms', async () => {
@@ -342,5 +348,106 @@ describe('examination mode on a window', () => {
     expect(result).toMatchObject({ ok: true, kiosk: false, simulated: true });
     mode.leave('end of test');
     expect(window.calls).toEqual([]); // no kiosk, no always-on-top, no capture exclusion: nothing was exercised
+  });
+});
+
+/**
+ * What is there when examination mode is entered.
+ *
+ * The checks before the examination can be minutes old by the time it starts, and none run when
+ * the examination is entered again after a restart. These tests are about what is reported at
+ * entry; that the server then shows it to staff is the server's test.
+ */
+describe('what is already there when examination mode is entered', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    os.counts.power = 0;
+    os.counts.display = 0;
+    os.connected.displays = 1;
+  });
+
+  const findings = (signals: SecuritySignal[]) =>
+    signals.filter((s): s is Extract<SecuritySignal, { type: 'runtime-finding' }> => s.type === 'runtime-finding');
+  const displays = (signals: SecuritySignal[]) =>
+    signals.filter((s): s is Extract<SecuritySignal, { type: 'display-changed' }> => s.type === 'display-changed');
+
+  it('reports a remote-access tool started after the checks and before the start', async () => {
+    const { mode, signals, running } = harness();
+    mode.notePreflight({ matches: [], displays: 1 }); // the checks saw nothing
+    running.push('anydesk');
+    await mode.enter(OPTIONS, BUILD);
+    const [finding] = findings(signals);
+    expect(findings(signals)).toHaveLength(1);
+    expect(finding).toMatchObject({ check: 'remote_access', matched: ['anydesk'] });
+    expect(finding?.detail).toContain('Already running when examination mode was entered');
+    mode.leave('end of test');
+  });
+
+  it('reports what is running when no checks have run in this launch, as after a restart during the examination', async () => {
+    const { mode, signals, running } = harness();
+    running.push('obs64');
+    await mode.enter(OPTIONS, BUILD);
+    expect(findings(signals)).toMatchObject([{ check: 'prohibited_apps', matched: ['obs'] }]);
+    mode.leave('end of test');
+  });
+
+  it('does not repeat what the checks already reported, but still reports what was started since', async () => {
+    const { mode, signals, running } = harness();
+    running.push('anydesk');
+    mode.notePreflight({ matches: ['anydesk:application'], displays: 1 }); // reported by the checks; staff let the student in
+    running.push('obs64');
+    await mode.enter(OPTIONS, BUILD);
+    expect(findings(signals)).toMatchObject([{ check: 'prohibited_apps', matched: ['obs'] }]);
+    mode.leave('end of test');
+  });
+
+  it('reports everything running when the checks could not read the list of applications', async () => {
+    const { mode, signals, running } = harness();
+    mode.notePreflight({ matches: null, displays: 1 });
+    running.push('anydesk');
+    await mode.enter(OPTIONS, BUILD);
+    expect(findings(signals)).toMatchObject([{ check: 'remote_access', matched: ['anydesk'] }]);
+    mode.leave('end of test');
+  });
+
+  it('reports nothing at entry when nothing prohibited is running, and a tool only once', async () => {
+    vi.useFakeTimers();
+    const { mode, signals, running } = harness();
+    mode.notePreflight({ matches: [], displays: 1 });
+    await mode.enter(OPTIONS, BUILD);
+    expect(findings(signals)).toHaveLength(0);
+    running.push('anydesk');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(findings(signals)).toHaveLength(1);
+    expect(findings(signals)[0]?.detail).not.toContain('Already running');
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(findings(signals)).toHaveLength(1);
+    mode.leave('end of test');
+  });
+
+  it('reports a display connected after the checks, and not one the checks had reported', async () => {
+    const connectedSince = harness();
+    connectedSince.mode.notePreflight({ matches: [], displays: 1 });
+    os.connected.displays = 2;
+    await connectedSince.mode.enter(OPTIONS, BUILD);
+    expect(displays(connectedSince.signals)).toEqual([{ type: 'display-changed', displayCount: 2 }]);
+    connectedSince.mode.leave('end of test');
+
+    const reportedByChecks = harness();
+    reportedByChecks.mode.notePreflight({ matches: [], displays: 2 });
+    await reportedByChecks.mode.enter(OPTIONS, BUILD);
+    expect(displays(reportedByChecks.signals)).toHaveLength(0);
+    reportedByChecks.mode.leave('end of test');
+
+    const noChecks = harness();
+    await noChecks.mode.enter(OPTIONS, BUILD);
+    expect(displays(noChecks.signals)).toEqual([{ type: 'display-changed', displayCount: 2 }]);
+    noChecks.mode.leave('end of test');
+
+    os.connected.displays = 1;
+    const permitted = harness();
+    await permitted.mode.enter(OPTIONS, BUILD);
+    expect(displays(permitted.signals)).toHaveLength(0);
+    permitted.mode.leave('end of test');
   });
 });

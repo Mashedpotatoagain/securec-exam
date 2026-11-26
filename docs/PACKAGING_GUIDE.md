@@ -175,10 +175,10 @@ Before a build meant for students, add `icon.ico`, `icon.icns` and `icon.png` to
 
 | | |
 | --- | --- |
-| Status of the build | Tested in development: built, unsigned, on Windows 11 Pro build 26200. Not rebuilt since the client changed later the same day |
+| Status of the build | Tested in development: built, unsigned, on Windows 11 Pro build 26200, after the client fixes of the readiness cycle (the unit tests, 178, and the end-to-end suite, 2, passed on the same source immediately before) |
 | Status of the installer | Implemented but untested: never installed, upgraded or uninstalled |
 | Blocker | For testing: none; it needs the owner at the machine ([MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md)). For distribution: no code-signing certificate, and no icon |
-| On disk | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe`, 123,046,870 bytes, built 2026-11-26 04:14:37 +05:30, SHA-256 `7A6D9FF39EF04FA04C378DCC18E1A4AC2F8F8D41F2A09A71C5A34A832015BAC8`, not signed. **Stale: do not test or distribute it** |
+| On disk | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe`, 123,048,627 bytes, built 2026-11-26 21:06:37 +05:30, SHA-256 `D163CD16783FF1929C189F66958EE9775C2B74C9E229420C9B5C880AFA2A91AE`, not signed, no server address provisioned. It is the build for the manual tests ([MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md)); **not for distribution** (unsigned, default icon). If the client source has changed since that time, rebuild before testing |
 
 Commands (PowerShell 7):
 

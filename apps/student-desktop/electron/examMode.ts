@@ -54,6 +54,8 @@ export class ExamMode {
   private lastSwitchKey: { hint: SwitchHint; at: number } | null = null;
   private scanTimer: ReturnType<typeof setInterval> | null = null;
   private knownMatches = new Set<string>();
+  /** What the last checks of this launch saw; null when no checks have run in this launch. */
+  private checked: { matches: ReadonlySet<string>; displays: number } | null = null;
   private lastDisplayCount = 0;
   private disposers: (() => void)[] = [];
   /** The request to enter that is still being applied, if any. */
@@ -71,6 +73,18 @@ export class ExamMode {
 
   get isActive(): boolean {
     return this.active;
+  }
+
+  /**
+   * Record what the checks before the examination saw.
+   *
+   * Entering examination mode reports a prohibited tool or an extra display unless these checks
+   * had already reported it. Without this, anything started between the checks and the start was
+   * never reported at all, and neither was anything running when the examination was entered
+   * again after a restart, when no checks run.
+   */
+  notePreflight(seen: { matches: readonly string[] | null; displays: number }): void {
+    this.checked = { matches: new Set(seen.matches ?? []), displays: seen.displays };
   }
 
   /**
@@ -174,6 +188,10 @@ export class ExamMode {
     this.active = true;
     this.knownMatches.clear();
     this.lastDisplayCount = screen.getAllDisplays().length;
+    // More displays than permitted, and not what the checks saw: connected since, or no checks ran.
+    if (this.lastDisplayCount > options.maxDisplays && this.checked?.displays !== this.lastDisplayCount) {
+      this.send({ type: 'display-changed', displayCount: this.lastDisplayCount });
+    }
 
     const support = ExamMode.contentProtectionSupport(process.platform, windowsBuild);
     let protection: { status: CapabilityStatus; detail: string } = options.contentProtection
@@ -266,7 +284,8 @@ export class ExamMode {
       foreground = probe.supported ? 'SUPPORTED_ACTIVE' : 'UNABLE_TO_VERIFY';
     }
 
-    // Establish what is already running so only new arrivals are reported later.
+    // Report what is running now unless the checks had already reported it, and remember it so
+    // that only new arrivals are reported later.
     await this.scan(true);
     if (released()) return abandoned();
     this.scanTimer = setInterval(() => void this.scan(false), RUNTIME_SCAN_MS);
@@ -446,12 +465,15 @@ export class ExamMode {
     for (const [check, categories, subject] of groups) {
       if (categories.length === 0) continue;
       const matches = matchProhibited(names, categories).filter((m) => m.kind !== 'service');
-      const fresh = matches.filter((m) => !this.knownMatches.has(`${m.id}:${m.kind}`));
+      let fresh = matches.filter((m) => !this.knownMatches.has(`${m.id}:${m.kind}`));
       for (const match of matches) this.knownMatches.add(`${match.id}:${match.kind}`);
-      // What was already running at entry was dealt with by preflight; report only what appears afterwards.
-      if (baseline || fresh.length === 0) continue;
+      // At entry, what the checks reported is not repeated: the server has it, and staff may have
+      // accepted it. Everything else running now was started after the checks, or no checks ran.
+      if (baseline) fresh = fresh.filter((m) => !this.checked?.matches.has(`${m.id}:${m.kind}`));
+      if (fresh.length === 0) continue;
       const summary = summariseMatches(fresh, subject);
-      this.send({ type: 'runtime-finding', check, status: summary.status, detail: summary.detail, matched: fresh.map((m) => m.id) });
+      const detail = baseline ? `${summary.detail} Already running when examination mode was entered.` : summary.detail;
+      this.send({ type: 'runtime-finding', check, status: summary.status, detail, matched: fresh.map((m) => m.id) });
     }
   }
 }

@@ -9,7 +9,7 @@ import { ExamMode } from '../../electron/examMode';
 import { assertTrustedSender, IpcDenied } from '../../electron/ipc';
 import { applySessionLockdown, contentSecurityPolicy, isPendingServerCheck, isRequestAllowed, resolveRendererPath } from '../../electron/lockdown';
 import { pkcePair, runDesktopOidc } from '../../electron/oidc';
-import { combineRemote, runClientPreflight } from '../../electron/preflight';
+import { combineRemote, type PreflightSeen, runClientPreflight } from '../../electron/preflight';
 import { checkServer } from '../../electron/serverCheck';
 import type { PlatformAdapter, ProbeResult } from '../../platform/types';
 import { type Cipher, RecoveryStore } from '../../recovery/store';
@@ -513,6 +513,21 @@ describe('client preflight', () => {
     const serialised = JSON.stringify(items);
     expect(serialised).not.toContain('whatsapp');
     expect(serialised).not.toContain('chrome');
+  });
+
+  it('tells examination mode what it saw, so that what appears afterwards can be told apart', async () => {
+    const seen: PreflightSeen[] = [];
+    const noting = (a: PlatformAdapter | null) => ({ ...environment(a), displayCount: () => 2, noteSeen: (s: PreflightSeen) => seen.push(s) });
+    await runClientPreflight(noting(adapter({ runningProcessNames: async () => ['chrome', 'anydesk', 'obs64', 'whatsapp'] })), options);
+    await runClientPreflight(noting(adapter()), options);
+    await runClientPreflight(noting(adapter({ runningProcessNames: async () => { throw new Error('denied'); } })), options);
+    expect(seen).toEqual([
+      { matches: ['anydesk:application', 'obs:application'], displays: 2 },
+      { matches: [], displays: 2 },
+      { matches: null, displays: 2 }, // the list could not be read: nothing is taken as seen
+    ]);
+    // Only entries of the prohibited list are noted, never the other names.
+    expect(JSON.stringify(seen)).not.toContain('whatsapp');
   });
 
   it('a confirmed remote session outranks everything else', async () => {

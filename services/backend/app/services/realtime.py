@@ -7,6 +7,13 @@ from any thread.
 With Redis configured, messages travel through a pub/sub channel so every API
 process delivers to its own sockets. Without Redis, delivery is in-process only.
 
+Redis is a convenience here, never a dependency of saving or submitting. Its
+calls have short time-outs; after one fails, messages are delivered to this
+process's own sockets and Redis is left alone for a few seconds, so a Redis
+server that is down or not answering cannot hold request threads. The listener
+subscribes again by itself when the connection is lost: a Redis restart must not
+need a restart of the application.
+
 Monitoring updates are coalesced: a changed session is marked dirty and a
 one-second ticker sends a single batch per examination.
 """
@@ -18,6 +25,7 @@ import contextlib
 import json
 import logging
 import threading
+import time
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
@@ -28,6 +36,15 @@ from fastapi import WebSocket
 log = logging.getLogger("securec.realtime")
 
 CHANNEL = "securec:realtime"
+# A publish runs in a request thread or in the one-second monitoring tick.
+PUBLISH_TIMEOUT_SECONDS = 1.0
+# After a failed publish, deliver locally for this long before trying Redis again.
+RETRY_AFTER_FAILURE_SECONDS = 5.0
+# The listener waits this long, doubling up to the maximum, before subscribing again.
+RESUBSCRIBE_MIN_SECONDS = 0.5
+RESUBSCRIBE_MAX_SECONDS = 5.0
+# An idle subscription is checked this often, so a server that vanished is noticed.
+LISTENER_HEALTH_CHECK_SECONDS = 10
 
 
 def monitor_topic(exam_id: uuid.UUID | str) -> str:
@@ -52,6 +69,13 @@ class Hub:
         self._dirty_lock = threading.Lock()
         self._redis_sync = None
         self._listener: asyncio.Task[None] | None = None
+        self._listening = False  # the subscription is confirmed by Redis
+        self._unavailable_until = 0.0
+
+    @property
+    def listening(self) -> bool:
+        """Whether this process currently receives what other processes publish."""
+        return self._listening
 
     # ----- lifecycle -------------------------------------------------------
 
@@ -69,8 +93,14 @@ class Hub:
             import redis
             import redis.asyncio as aioredis
 
-            self._redis_sync = redis.Redis.from_url(redis_url)
-            self._listener = asyncio.create_task(self._listen(aioredis.from_url(redis_url)))
+            self._redis_sync = redis.Redis.from_url(
+                redis_url, socket_timeout=PUBLISH_TIMEOUT_SECONDS, socket_connect_timeout=PUBLISH_TIMEOUT_SECONDS
+            )
+            # No read time-out: waiting for the next message is the normal state.
+            listener = aioredis.from_url(
+                redis_url, socket_connect_timeout=2.0, health_check_interval=LISTENER_HEALTH_CHECK_SECONDS
+            )
+            self._listener = asyncio.create_task(self._listen(listener))
 
     async def stop(self) -> None:
         if self._listener:
@@ -78,25 +108,63 @@ class Hub:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._listener
         self._listener = None
+        self._listening = False
+        self._unavailable_until = 0.0
         self._redis_sync = None
         self._loop = None
         self._subscribers.clear()
 
     async def _listen(self, client) -> None:  # type: ignore[no-untyped-def]
-        pubsub = client.pubsub()
-        await pubsub.subscribe(CHANNEL)
+        """Receive from Redis for as long as the process runs.
+
+        When the connection is lost (Redis restarted, a network fault) the
+        subscription is made again. It used to end there, silently: after a
+        Redis restart every process went on publishing to a channel nobody was
+        listening to, and no dashboard or student received anything until the
+        application itself was restarted.
+        """
+        delay = RESUBSCRIBE_MIN_SECONDS
+        reported = False
         try:
-            async for raw in pubsub.listen():
-                if raw.get("type") != "message":
-                    continue
+            while True:
+                pubsub = client.pubsub()
                 try:
-                    envelope = json.loads(raw["data"])
-                    await self._deliver(envelope["topic"], envelope["message"])
-                except Exception:
-                    log.exception("failed to deliver realtime message")
+                    await pubsub.subscribe(CHANNEL)
+                    async for raw in pubsub.listen():
+                        kind = raw.get("type")
+                        if kind == "subscribe":
+                            self._listening = True
+                            delay = RESUBSCRIBE_MIN_SECONDS
+                            if reported:
+                                log.warning("realtime: connected to Redis again; live updates from other processes resume")
+                                reported = False
+                            continue
+                        if kind != "message":
+                            continue
+                        try:
+                            envelope = json.loads(raw["data"])
+                            await self._deliver(envelope["topic"], envelope["message"])
+                        except Exception:
+                            log.exception("failed to deliver realtime message")
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    if not reported:
+                        log.error(
+                            "realtime: lost the connection to Redis (%s); delivering within this process only "
+                            "and trying again", type(exc).__name__,
+                        )
+                        reported = True
+                finally:
+                    self._listening = False
+                    with contextlib.suppress(Exception):
+                        await pubsub.aclose()
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, RESUBSCRIBE_MAX_SECONDS)
         finally:
-            await pubsub.aclose()
-            await client.aclose()
+            self._listening = False
+            with contextlib.suppress(Exception):
+                await client.aclose()
 
     # ----- subscriptions (event loop only) ---------------------------------
 
@@ -116,12 +184,16 @@ class Hub:
     # ----- publishing (any thread) -----------------------------------------
 
     def publish(self, topic: str, message: dict[str, Any]) -> None:
-        if self._redis_sync is not None:
+        if self._redis_sync is not None and time.monotonic() >= self._unavailable_until:
             try:
                 self._redis_sync.publish(CHANNEL, json.dumps({"topic": topic, "message": message}))
-                return
-            except Exception:
-                log.exception("redis publish failed; delivering locally")
+                if self._listening:
+                    return  # this process's own sockets are served by its listener
+                # Published for the other processes, but this one is not subscribed just now:
+                # its own sockets are served directly below.
+            except Exception as exc:
+                self._unavailable_until = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
+                log.error("realtime: cannot publish to Redis (%s); delivering within this process only", type(exc).__name__)
         loop = self._loop
         if loop is None or loop.is_closed():
             return

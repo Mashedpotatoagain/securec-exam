@@ -23,6 +23,17 @@ export interface PreflightEnvironment {
   /** Whether the window can be excluded from screen capture here. */
   contentProtection: () => ProbeResult;
   accessibility: () => ProbeResult;
+  /**
+   * Told what these checks saw, so that examination mode can report what appears between the
+   * checks and the start instead of taking it for something the checks had dealt with.
+   */
+  noteSeen?: (seen: PreflightSeen) => void;
+}
+
+/** What one run of the checks saw. `matches` is null when the list of running applications could not be read. */
+export interface PreflightSeen {
+  matches: string[] | null;
+  displays: number;
 }
 
 type Report = Omit<PreflightReportItem, 'key'>;
@@ -156,6 +167,14 @@ export async function runClientPreflight(
     },
     accessibility: () => environment.accessibility(),
   };
+
+  environment.noteSeen?.({
+    matches:
+      processNames === null
+        ? null
+        : matchProhibited(processNames, [...remoteCategories, ...sharingCategories]).map((m) => `${m.id}:${m.kind}`),
+    displays: environment.displayCount(),
+  });
 
   const items: PreflightReportItem[] = [];
   for (const [key, probe] of Object.entries(checks) as [ClientCheckKey, () => Promise<ProbeResult> | ProbeResult][]) {

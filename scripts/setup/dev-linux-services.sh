@@ -232,6 +232,14 @@ stop_redis() {
   if redis_running; then redis_cli shutdown nosave >/dev/null 2>&1 || true; say "Redis stopped"; else say "Redis is not running"; fi
 }
 
+# Suspend the server: its port stays open and connections are accepted, but nothing is
+# answered. This is what a hung or unreachable Redis looks like to the application.
+signal_redis() {
+  local pid
+  pid="$(cat "$RUN/redis/redis.pid" 2>/dev/null)" || die "Redis is not running (no pid file)"
+  kill "-$1" "$pid" || die "could not signal Redis (pid $pid)"
+}
+
 # ----- actions ----------------------------------------------------------------
 
 print_env() {
@@ -245,6 +253,8 @@ export SECUREC_TEST_PG_BIN='$PG_BIN'
 export SECUREC_TEST_PG_DATA='$PG_DATA'
 export SECUREC_TEST_REDIS_STOP='$(readlink -f "$0") stop-redis'
 export SECUREC_TEST_REDIS_START='$(readlink -f "$0") start-redis'
+export SECUREC_TEST_REDIS_PAUSE='$(readlink -f "$0") pause-redis'
+export SECUREC_TEST_REDIS_RESUME='$(readlink -f "$0") resume-redis'
 export LD_LIBRARY_PATH='$PG_LIBS'\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}
 EOF
 }
@@ -260,6 +270,8 @@ case "${1:-}" in
   stop) stop_redis; stop_postgres ;;
   start-redis) start_redis ;;
   stop-redis) stop_redis ;;
+  pause-redis) signal_redis STOP; say "Redis suspended" ;;
+  resume-redis) signal_redis CONT; say "Redis continued" ;;
   status)
     if postgres_running; then say "PostgreSQL: running on 127.0.0.1:$PG_PORT ($(pg postgres --version))"; else say "PostgreSQL: stopped"; fi
     if redis_running; then say "Redis: running on 127.0.0.1:$REDIS_PORT ($(redis_cli info server | awk -F: '/^redis_version/ { print $2 }' | tr -d '\r'))"; else say "Redis: stopped"; fi ;;

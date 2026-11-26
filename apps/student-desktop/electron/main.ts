@@ -230,6 +230,7 @@ function registerIpc(): void {
         canEnterKiosk: () => screen.getAllDisplays().length > 0,
         contentProtection: () => ExamMode.contentProtectionSupport(process.platform, build),
         accessibility: accessibilityProbe,
+        noteSeen: (seen) => examMode.notePreflight(seen),
       },
       options,
     ),

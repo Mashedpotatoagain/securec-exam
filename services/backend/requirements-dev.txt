@@ -2,3 +2,7 @@
 pytest==9.2.0
 fakeredis==2.41.0
 ruff==0.17.6
+# tests/production and tests/load start real server processes and sample them
+psutil==7.2.2
+# tests/deployment parses the Compose and workflow files
+PyYAML==6.0.4

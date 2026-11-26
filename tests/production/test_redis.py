@@ -1,21 +1,29 @@
 """What Redis is for: live updates and rate limits shared between API processes.
 
 EVERY TEST HERE IS SKIPPED unless ``SECUREC_TEST_REDIS_URL`` names a real Redis
-server. They were written on a machine that had none and HAVE NOT BEEN RUN;
-expect to correct details the first time they run. The in-process stand-in
-(``fakeredis``) used by ``services/backend/tests/test_redis_paths.py`` is not a
-substitute: it lives inside one process, which is exactly the case these tests
-are not about.
+server. The in-process stand-in (``fakeredis``) used by
+``services/backend/tests/test_redis_paths.py`` is not a substitute: it lives
+inside one process, which is exactly the case these tests are not about.
+
+They were written on a machine that had no Redis and first ran on 2026-11-26
+against Redis 8.12.0 on Ubuntu 24.04 (docs/REDIS_VALIDATION.md). That run
+corrected one expectation here (a monitoring row names its session ``id``) and
+found one defect in the application: after Redis had been restarted, no process
+received live updates until the application was restarted too.
 
 The job queue, the scheduler and deadline handling do not use Redis: they are
 in PostgreSQL (see ``test_concurrency.py`` and ``test_recovery.py``).
 
-    $env:SECUREC_TEST_REDIS_URL = 'redis://127.0.0.1:6379/15'
+On a Linux host, ``scripts/setup/dev-linux-services.sh env`` prints every
+variable below for the private Redis that script builds:
 
-The outage test also needs commands that stop and start that Redis server:
+    SECUREC_TEST_REDIS_URL      redis://:password@127.0.0.1:56379/0
 
-    $env:SECUREC_TEST_REDIS_STOP  = 'wsl -u root service redis-server stop'
-    $env:SECUREC_TEST_REDIS_START = 'wsl -u root service redis-server start'
+The outage tests also need commands that act on that Redis server:
+
+    SECUREC_TEST_REDIS_STOP     stop it            SECUREC_TEST_REDIS_START    start it
+    SECUREC_TEST_REDIS_PAUSE    make it stop answering without closing its port (SIGSTOP)
+    SECUREC_TEST_REDIS_RESUME   let it answer again (SIGCONT)
 """
 
 from __future__ import annotations
@@ -79,7 +87,7 @@ def _mentions(session_id: str, state: str | None = None) -> Any:
     def check(message: dict[str, Any]) -> bool:
         if message.get("type") != "sessions":
             return False
-        return any(item.get("session_id") == session_id and (state is None or item.get("state") == state)
+        return any(item.get("id") == session_id and (state is None or item.get("state") == state)
                    for item in message.get("items", []))
     return check
 
@@ -115,8 +123,18 @@ def test_a_dashboard_sees_the_deadline_sweep_done_by_the_scheduler_process(clust
             connection.execute(
                 text("update examination_sessions set deadline_at = now() - interval '10 seconds' where exam_id = cast(:e as uuid)"),
                 {"e": setup["exam_id"]})
-        for student in students:
-            dashboard.wait_for(_mentions(student.session_id, "AUTO_SUBMITTED"), seconds=20)
+        # The sweep finalises both in one pass and the update is sent as one batch, or as two:
+        # either way every session must be seen finalised.
+        waiting = {student.session_id for student in students}
+
+        def all_swept(message: dict[str, Any]) -> bool:
+            if message.get("type") == "sessions":
+                for item in message.get("items", []):
+                    if item.get("state") == "AUTO_SUBMITTED":
+                        waiting.discard(item.get("id"))
+            return not waiting
+
+        dashboard.wait_for(all_swept, seconds=20)
     finally:
         dashboard.close()
 
@@ -155,13 +173,59 @@ def test_redis_going_away_does_not_stop_saving_or_submitting(cluster: Cluster) -
     finally:
         subprocess.run(start, shell=True, check=True, timeout=60)
 
-    # Live updates resume by themselves once Redis is back.
-    time.sleep(6)
+    _live_updates_resume(cluster, setup, students[1])
+    assert cluster.tracebacks() == 0
+
+
+def _live_updates_resume(cluster: Cluster, setup: dict[str, Any], student: Any) -> None:
+    """Without anything being restarted, a dashboard on one process again sees what another handled."""
+    ready = time.monotonic() + 30
+    while time.monotonic() < ready and cluster.api.get("/health/ready").status_code != 200:
+        time.sleep(0.5)
+    assert cluster.api.get("/health/ready").status_code == 200
+    time.sleep(6)  # the longest pause before a lost subscription is made again, and a margin
     dashboard = Dashboard(cluster, setup, process=0)
     try:
-        ok(cluster.api.post(f"/sessions/{students[1].session_id}/submit", headers=students[1].headers,
+        ok(cluster.api.post(f"/sessions/{student.session_id}/submit", headers=student.headers,
                             json={"idempotency_key": secrets.token_hex(16), "final_sources": []}, process=1))
-        dashboard.wait_for(_mentions(students[1].session_id, "SUBMITTED"), seconds=20)
+        dashboard.wait_for(_mentions(student.session_id, "SUBMITTED"), seconds=20)
     finally:
         dashboard.close()
-    assert cluster.api.get("/health/ready").status_code == 200
+
+
+def test_a_redis_that_stops_answering_does_not_hold_up_saving_or_submitting(cluster: Cluster) -> None:
+    """A server that is down refuses at once. One that accepts the connection and never answers is the harder case."""
+    pause, resume = os.environ.get("SECUREC_TEST_REDIS_PAUSE", ""), os.environ.get("SECUREC_TEST_REDIS_RESUME", "")
+    if not pause or not resume:
+        pytest.skip("Blocked by external requirements: set SECUREC_TEST_REDIS_PAUSE and SECUREC_TEST_REDIS_RESUME "
+                    "to commands that suspend and continue the Redis server under test")
+    setup = prepare_exam(cluster, students=4)
+    students = enter_all(cluster, setup)
+    start_exam(cluster, setup, students)
+
+    subprocess.run(pause, shell=True, check=True, timeout=60)
+    try:
+        slowest = 0.0
+        for round_number in (1, 2, 3):
+            for student in students:
+                began = time.monotonic()
+                saved = student.save(student.questions[0], round_number, SOURCE + f"/* {student.roll} {round_number} */\n")
+                beat = student.heartbeat()
+                slowest = max(slowest, time.monotonic() - began)
+                assert saved.status_code == 200 and saved.json()["data"]["acks"][0]["status"] == "STORED"
+                assert beat.status_code == 200
+        began = time.monotonic()
+        assert ok(students[0].submit())["receipt_code"]
+        slowest = max(slowest, time.monotonic() - began)
+        # Each call on Redis gives up after a second and Redis is then left alone for a few
+        # seconds, so no request waits long. Without time-outs these requests never returned.
+        assert slowest < 5, f"a request took {slowest:.1f} s while Redis was not answering"
+        began = time.monotonic()
+        ready = cluster.api.get("/health/ready")
+        assert ready.status_code == 503 and ready.json()["data"]["checks"]["redis"] == "unavailable"
+        assert time.monotonic() - began < 5
+    finally:
+        subprocess.run(resume, shell=True, check=True, timeout=60)
+
+    _live_updates_resume(cluster, setup, students[1])
+    assert cluster.tracebacks() == 0

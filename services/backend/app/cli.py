@@ -389,13 +389,16 @@ def import_questions(exam_id: str, paper: dict[str, Any], source_name: str, appe
 
 
 def cmd_import_questions(args: argparse.Namespace) -> int:
-    path = Path(args.file)
+    # "-" reads the paper from standard input: in the deployed stack the file is on the host and
+    # the command runs in a container whose file system is read-only.
+    source_name = "standard input" if args.file == "-" else Path(args.file).name
     try:
-        paper = json.loads(path.read_text(encoding="utf-8"))
+        raw = sys.stdin.buffer.read().decode("utf-8") if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+        paper = json.loads(raw)
     except (OSError, ValueError) as exc:
-        print(f"Could not read {path}: {exc}", file=sys.stderr)
+        print(f"Could not read {source_name}: {exc}", file=sys.stderr)
         return 1
-    result = import_questions(args.exam, paper, path.name, append=args.append)
+    result = import_questions(args.exam, paper, source_name, append=args.append)
     print(f"Imported {result['questions']} question(s) with {result['test_cases']} test case(s), {result['marks']} marks in total.")
     if result["examination_max_marks"] != result["marks"] and not args.append:
         print(f"Note: the examination's maximum marks are set to {result['examination_max_marks']}; "
@@ -437,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
     export.set_defaults(func=cmd_export_openapi)
     paper = commands.add_parser("import-questions", help="Add the questions of a paper file to an examination that has not started")
     paper.add_argument("--exam", required=True, help="Examination id (the identifier in the examination's portal address)")
-    paper.add_argument("--file", required=True, help="Paper file in the layout of sample-data/practice_exam.json")
+    paper.add_argument("--file", required=True, help="Paper file in the layout of sample-data/practice_exam.json, or - for standard input")
     paper.add_argument("--append", action="store_true", help="Add after the questions the examination already has")
     paper.set_defaults(func=cmd_import_questions)
     commands.add_parser("seed-demo", help="Create demonstration data (demo mode only)").set_defaults(func=cmd_seed_demo)

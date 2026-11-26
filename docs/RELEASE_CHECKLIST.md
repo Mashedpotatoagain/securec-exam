@@ -293,10 +293,10 @@ instead; it has never run.
 | | |
 | --- | --- |
 | File | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe` |
-| Size | 123,046,870 bytes |
-| SHA-256 | `7a6d9ff39ef04fa04c378dcc18e1a4ac2f8f8d41f2a09a71c5a34a832015bac8` |
+| Size | 123,048,627 bytes |
+| SHA-256 | `d163cd16783ff1929c189f66958ee9775c2b74c9e229420c9b5c880afa2a91ae` |
 | Checksum file | `apps/student-desktop/release/SHA256SUMS.txt`, written 2026-11-26; verified with `sha256sum --check` |
-| Built | on the development machine; the file's time stamp is 2026-11-26 04:14 (+05:30) |
+| Built | on the development machine, from the source as committed after the client fixes of the readiness cycle; the file's time stamp is 2026-11-26 21:06 (+05:30). Rebuild and replace these values whenever the client changes |
 | Signed | No. `Get-AuthenticodeSignature` reports `NotSigned` |
 | Server address | None provisioned. The client asks each student for the address |
 | Icon | Electron's default |
