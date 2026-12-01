@@ -1,0 +1,82 @@
+
+##### S1  2026-11-26T17:33:42Z
+
+=== S1: 500 students, 6 API process(es), production layout ===
+  requests 25977  errors 0  
+  server log: {'database_is_locked': 0, 'deadlocks': 0, 'database_unavailable': 0, 'tracebacks': 0, 'lines': 7}
+  login                        p50    190.4 ms   p95    248.0 ms   max    366.3 ms
+  heartbeat                    p50     87.3 ms   p95    197.5 ms   max    466.7 ms
+  autosave                     p50    102.6 ms   p95    220.2 ms   max    699.2 ms
+  final_submit                 p50     96.4 ms   p95    188.7 ms   max    385.8 ms
+  compile_turnaround           p50    932.7 ms   p95   1108.2 ms   max   1911.7 ms
+  dashboard_shows_submission   p50    566.1 ms   p95   1030.5 ms   max   1101.6 ms
+  autosave success 100.000%   submission success 100.000%   server CPU mean 288.1% of one core   database CPU mean 48.6%
+  integrity: {'checked': True, 'unauthorised_duplicate_sessions': 0, 'duplicate_finalised_submissions': 0, 'confirmed_submissions_missing': 0, 'receipts_that_differ': 0, 'acknowledged_latest_revisions_checked': 1000, 'acknowledged_revisions_lost': 0, 'submitted_files_that_differ': 0, 'revisions_held': 8410, 'sessions_with_a_submission': 500, 'interactive_job_queue_delay_ms': {'jobs': 926, 'p50_ms': 79.2, 'p95_ms': 216.2, 'max_ms': 585.5}}
+
+results written to /home/iiitg/securec/src/tests/load/results/load-S1-20261126T173918Z.json
+
+##### S2  2026-11-26T17:39:18Z
+
+=== S2: 500 students, 8 API process(es), production layout ===
+  requests 25985  errors 0  
+  server log: {'database_is_locked': 0, 'deadlocks': 0, 'database_unavailable': 0, 'tracebacks': 0, 'lines': 9}
+  login                        p50    190.6 ms   p95    258.2 ms   max    402.2 ms
+  heartbeat                    p50     74.4 ms   p95    202.2 ms   max    748.1 ms
+  autosave                     p50     84.7 ms   p95    207.0 ms   max    715.5 ms
+  final_submit                 p50     90.7 ms   p95    167.7 ms   max    254.3 ms
+  compile_turnaround           p50    890.9 ms   p95   1077.2 ms   max   1915.0 ms
+  dashboard_shows_submission   p50    576.7 ms   p95   1033.3 ms   max   1180.9 ms
+  autosave success 100.000%   submission success 100.000%   server CPU mean 292.9% of one core   database CPU mean 50.2%
+  integrity: {'checked': True, 'unauthorised_duplicate_sessions': 0, 'duplicate_finalised_submissions': 0, 'confirmed_submissions_missing': 0, 'receipts_that_differ': 0, 'acknowledged_latest_revisions_checked': 1000, 'acknowledged_revisions_lost': 0, 'submitted_files_that_differ': 0, 'revisions_held': 8411, 'sessions_with_a_submission': 500, 'interactive_job_queue_delay_ms': {'jobs': 927, 'p50_ms': 78.9, 'p95_ms': 212.7, 'max_ms': 534.5}}
+
+results written to /home/iiitg/securec/src/tests/load/results/load-S2-20261126T174456Z.json
+
+##### S3  2026-11-26T17:44:56Z
+
+=== S3: 500 students, 8 API process(es), production layout ===
+  requests 25994  errors 0  
+  server log: {'database_is_locked': 0, 'deadlocks': 0, 'database_unavailable': 0, 'tracebacks': 0, 'lines': 9}
+  login                        p50    193.7 ms   p95    288.6 ms   max    405.1 ms
+  heartbeat                    p50     74.9 ms   p95    179.3 ms   max    394.9 ms
+  autosave                     p50     83.9 ms   p95    191.3 ms   max    439.1 ms
+  final_submit                 p50    136.0 ms   p95    269.6 ms   max    446.4 ms
+  compile_turnaround           p50    893.6 ms   p95   1081.8 ms   max   2043.9 ms
+  dashboard_shows_submission   p50    672.3 ms   p95   1063.5 ms   max   1162.4 ms
+  autosave success 100.000%   submission success 100.000%   server CPU mean 300.0% of one core   database CPU mean 51.0%
+  integrity: {'checked': True, 'unauthorised_duplicate_sessions': 0, 'duplicate_finalised_submissions': 0, 'confirmed_submissions_missing': 0, 'receipts_that_differ': 0, 'acknowledged_latest_revisions_checked': 1000, 'acknowledged_revisions_lost': 0, 'submitted_files_that_differ': 0, 'revisions_held': 8412, 'sessions_with_a_submission': 500, 'interactive_job_queue_delay_ms': {'jobs': 928, 'p50_ms': 83.0, 'p95_ms': 235.5, 'max_ms': 533.5}}
+
+results written to /home/iiitg/securec/src/tests/load/results/load-S3-20261126T175023Z.json
+
+##### S4  2026-11-26T17:50:24Z
+
+=== S4: 500 students, 8 API process(es), production layout ===
+  requests 25996  errors 0  
+  server log: {'database_is_locked': 0, 'deadlocks': 0, 'database_unavailable': 0, 'tracebacks': 0, 'lines': 9}
+  login                        p50   1422.8 ms   p95   6608.9 ms   max  10826.9 ms
+  heartbeat                    p50     76.7 ms   p95    205.2 ms   max    615.8 ms
+  autosave                     p50     86.0 ms   p95    217.1 ms   max    600.3 ms
+  final_submit                 p50     92.4 ms   p95    182.3 ms   max    316.5 ms
+  compile_turnaround           p50    885.9 ms   p95   1088.2 ms   max   1737.0 ms
+  dashboard_shows_submission   p50    559.8 ms   p95   1029.3 ms   max   1090.1 ms
+  autosave success 100.000%   submission success 100.000%   server CPU mean 546.2% of one core   database CPU mean 90.0%
+  integrity: {'checked': True, 'unauthorised_duplicate_sessions': 0, 'duplicate_finalised_submissions': 0, 'confirmed_submissions_missing': 0, 'receipts_that_differ': 0, 'acknowledged_latest_revisions_checked': 1000, 'acknowledged_revisions_lost': 0, 'submitted_files_that_differ': 0, 'revisions_held': 8419, 'sessions_with_a_submission': 500, 'interactive_job_queue_delay_ms': {'jobs': 927, 'p50_ms': 75.0, 'p95_ms': 207.5, 'max_ms': 472.0}}
+
+results written to /home/iiitg/securec/src/tests/load/results/load-S4-20261126T175346Z.json
+
+##### S5  2026-11-26T17:53:46Z
+
+=== S5: 500 students, 8 API process(es), production layout ===
+  requests 25990  errors 5  {'websocket:ConnectionClosedError': 1, 'autosave:RemoteProtocolError': 2, 'autosave:ReadError': 2}
+  server log: {'database_is_locked': 0, 'deadlocks': 0, 'database_unavailable': 0, 'tracebacks': 0, 'lines': 9}
+  login                        p50    189.6 ms   p95    267.5 ms   max    360.1 ms
+  heartbeat                    p50     77.1 ms   p95    179.4 ms   max    418.3 ms
+  autosave                     p50     86.2 ms   p95    198.2 ms   max    523.1 ms
+  final_submit                 p50     98.9 ms   p95    227.0 ms   max    336.2 ms
+  compile_turnaround           p50    896.6 ms   p95   1106.0 ms   max   1825.2 ms
+  dashboard_shows_submission   p50    557.3 ms   p95   1028.9 ms   max   1153.6 ms
+  autosave success 99.952%   submission success 100.000%   server CPU mean 292.8% of one core   database CPU mean 50.7%
+  integrity: {'checked': True, 'unauthorised_duplicate_sessions': 0, 'duplicate_finalised_submissions': 0, 'confirmed_submissions_missing': 0, 'receipts_that_differ': 0, 'acknowledged_latest_revisions_checked': 1000, 'acknowledged_revisions_lost': 0, 'submitted_files_that_differ': 0, 'revisions_held': 8410, 'sessions_with_a_submission': 500, 'interactive_job_queue_delay_ms': {'jobs': 928, 'p50_ms': 82.5, 'p95_ms': 236.4, 'max_ms': 552.8}}
+  interruption: {'process': 'api-1', 'killed_after_s': 40.0, 'down_for_s': 20.0, 'ready_again_after_s': 2.5}   retried elsewhere: 602
+
+results written to /home/iiitg/securec/src/tests/load/results/load-S5-20261126T175924Z.json
+SERIES-DONE

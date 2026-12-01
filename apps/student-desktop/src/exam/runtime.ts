@@ -179,6 +179,10 @@ export class ExamRuntime {
     runtime.events.restore(await bridge().eventQueueLoad({ sessionId: session.session_id }).catch(() => []));
     // A session awaiting an invigilator's authorisation (after an emergency exit or a restart)
     // stays out of examination mode until it is approved; `applySessionState` enters it then.
+    // Listen before asking for examination mode. What the main process finds while it enters
+    // (a prohibited tool already running, a display too many) is reported during the entry; a
+    // page that started listening only afterwards never heard it.
+    runtime.listen();
     if (session.state === 'EXAM_ACTIVE' || session.state === 'EXAM_SUSPENDED' || session.state === 'TEMPORARILY_DISCONNECTED') {
       await runtime.enterExamMode();
     }
@@ -251,10 +255,14 @@ export class ExamRuntime {
     this.store.set({ examMode: result?.ok ? result : null });
   }
 
+  /** Receive the main process's reports. Called once, before the first entry into examination mode. */
+  private listen(): void {
+    this.unsubscribers.push(bridge().onSecuritySignal((signal) => this.handleSignal(signal)));
+  }
+
   private begin(): void {
     const policy = this.store.get().session.policy;
     this.unsubscribers.push(this.revisions.subscribe((save) => this.store.set({ save })));
-    this.unsubscribers.push(bridge().onSecuritySignal((signal) => this.handleSignal(signal)));
     this.unsubscribers.push(this.api.client.onTokenChange(() => this.socket.reauthenticate()));
     this.socket.start();
 

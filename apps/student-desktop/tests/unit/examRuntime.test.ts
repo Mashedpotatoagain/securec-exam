@@ -215,6 +215,25 @@ describe('examination runtime', () => {
     expect(runtime.store.get().examMode).toBeNull();
   });
 
+  it('reports to the server what the main process finds while examination mode is being entered', async () => {
+    // A remote-access tool started in the waiting room is found by the first scan, which runs
+    // inside the entry. The page used to start listening only after the entry had finished.
+    const { bridge, signal } = installBridge();
+    const { api, eventBatches } = fakeServer();
+    bridge.enterExamMode.mockImplementationOnce(async () => {
+      signal({ type: 'runtime-finding', check: 'remote_access', status: 'POTENTIAL_VIOLATION', detail: 'AnyDesk is running. Already running when examination mode was entered.', matched: ['anydesk'] });
+      signal({ type: 'display-changed', displayCount: 2 });
+      return ENTERED;
+    });
+    runtime = await ExamRuntime.start(api, INFO, session());
+    await settle();
+    const reported = eventBatches.flat().map((event) => event.category);
+    expect(reported).toContain('REMOTE_ACCESS_INDICATOR');
+    expect(reported).toContain('DISPLAY_CONFIGURATION_CHANGED');
+    const finding = eventBatches.flat().find((event) => event.category === 'REMOTE_ACCESS_INDICATOR');
+    expect(finding?.details).toMatchObject({ matched: ['anydesk'] });
+  });
+
   it('does not bring examination mode back when an earlier heartbeat is answered after the final submission', async () => {
     const { bridge } = installBridge();
     const { api, heldHeartbeats, state } = fakeServer();
