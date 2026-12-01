@@ -1,0 +1,6 @@
+roll_number,name,email,group,section,department,semester,registration_number,extra_time_minutes
+DEMO001,Demo Student One,demo001@example.edu,A,1,Computer Science,1,REG-DEMO-001,
+DEMO002,Demo Student Two,demo002@example.edu,A,1,Computer Science,1,REG-DEMO-002,
+DEMO003,Demo Student Three,demo003@example.edu,A,1,Computer Science,1,REG-DEMO-003,
+DEMO004,Demo Student Four,demo004@example.edu,B,1,Computer Science,1,REG-DEMO-004,
+DEMO005,Demo Student Five,demo005@example.edu,B,1,Computer Science,1,REG-DEMO-005,10

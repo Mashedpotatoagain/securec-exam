@@ -5,12 +5,14 @@ on laptops the students own. Students write, compile and run C in a restricted
 desktop application; the server holds everything that matters (questions, time,
 submissions); invigilators see the room live in a web portal.
 
-> **Status: release 0.1.0, not ready for a graded examination.**
-> The system is built and passes its automated tests on one Windows 11
-> development machine. The execution sandbox, PostgreSQL, Redis, the container
-> deployment, and the macOS and Linux clients have **never been run**, and no
-> pilot with real students has taken place. Read
-> [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) before planning anything.
+> **Status: release 0.1.0 plus the production-readiness work; not ready for a graded examination.**
+> The server, PostgreSQL, Redis, the `isolate` sandbox and the container
+> deployment have been run for real on Linux, in development and in throwaway
+> virtual machines. The student application has been run by hand on Windows only
+> in a first trial, the macOS and Linux clients have never been run, no
+> independent security review and no pilot with real students has taken place.
+> [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) is the record, gate by gate;
+> read [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) before planning anything.
 
 ## What it is, and what it is not
 
@@ -33,36 +35,96 @@ supported**, per platform, with the evidence for it:
 | API server | `services/backend` | Python, FastAPI, SQLAlchemy, Alembic; PostgreSQL and Redis in production |
 | Execution worker | `services/execution-worker` | Python; GCC inside the `isolate` sandbox, on its own Linux VM |
 | Shared types and validation | `packages/` | TypeScript |
-| Deployment | `infrastructure/`, `docker-compose.yml` | Docker Compose, nginx (written, not run) |
+| Deployment | `infrastructure/`, `docker-compose.yml` | Docker Compose, nginx (run in a validation environment: [docs/DEPLOYMENT_VALIDATION.md](docs/DEPLOYMENT_VALIDATION.md)) |
 | Sample examination | `sample-data/` | Five questions with reference solutions |
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Decisions and their
 reasons: [ARCHITECTURAL_DECISIONS.md](ARCHITECTURAL_DECISIONS.md).
 
-## Try it on Windows (development)
+## Run a demonstration on Windows
 
-Requires Python 3.12 or later and Node.js 22 or later.
+Requires Windows 10 or 11, Python 3.12 or later, Node.js 22 or later and
+PowerShell 7 (`pwsh`). Everything runs on your own machine; nothing is installed
+outside the repository folder.
+
+**1. Set up, once.**
 
 ```powershell
-pwsh scripts/setup/setup-dev.ps1          # virtual environment, packages, Electron, a C compiler
-pwsh scripts/setup/start-dev.ps1 -Reset   # backend with demonstration data, and one worker
-
-# then, each in its own terminal
-npm run dev -w @securec/admin-web         # portal on http://localhost:5173
-$env:SECUREC_SERVER_URL = 'http://127.0.0.1:8000'
-npm run build -w @securec/student-desktop
-npm run start -w @securec/student-desktop
+git clone <this repository> ; cd <its folder>
+pwsh scripts/setup/setup-dev.ps1                          # virtual environment, packages, Electron, a C compiler
+npm run package:win -w @securec/student-desktop           # builds the student application (a few minutes)
 ```
 
-The seeding step prints the demonstration sign-ins: one administrator, one
-instructor, two invigilators, two teaching assistants and twenty students in two
-groups, with a five-question practice examination.
+**2. Start the server, a worker and the staff portal.** Three windows open;
+closing them stops everything.
 
-The development worker runs C programs **directly on your machine with no
-isolation**. Use it only with code you trust. Demonstration mode and the
-development runner are both refused by production configuration.
+```powershell
+pwsh scripts/testing/start-manual-test.ps1 -Reset
+```
 
-Full instructions: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md).
+`-Reset` creates the demonstration data afresh: a published **Practice
+Examination** (90 minutes, access code `DEMO26`), staff accounts with the
+password `Demo-Password-2026!`, and students `CS001` to `CS020` whose
+examination credential is `DEMO-<roll number>`, for example `DEMO-CS001`.
+
+**3. Staff.** Open <http://127.0.0.1:5173/signin> and sign in as
+`instructor@college.edu`. Open **Practice Examination**. For the live view, sign
+in as `invigilator1@college.edu` in a private browser window and open **Monitor**.
+
+**4. Student.** Start the application (no installation needed):
+
+```powershell
+& "apps\student-desktopelease\win-unpacked\SecureC Exam.exe"
+```
+
+Examination server `http://127.0.0.1:8000`; sign in with `CS001` and
+`DEMO-CS001`; access code `DEMO26`; let the checks run and enter the waiting room.
+
+**5. Start the examination** as the instructor: **Setup**, **Start**. The
+student window fills the screen and stays on top. Write C, run the sample tests,
+submit. To leave without submitting: **Emergency exit**, **Leave now**. If the
+window ever fails to let go, press Win+R, type
+`taskkill /IM "SecureC Exam.exe" /F /T` and press Enter.
+
+### Your own examination and your own students
+
+In the portal, as the instructor:
+
+1. **Examinations**, **Create examination**: choose the course, a name and a duration.
+2. Questions: add them on the **Questions** tab, or load a paper file into the
+   examination (its id is the identifier in its portal address). In a terminal,
+   with the same settings the server window uses:
+
+   ```powershell
+   cd servicesackend
+   $env:SECUREC_ENV = 'development'; $env:SECUREC_DATABASE_URL = 'sqlite:///./.data/securec-manual.sqlite3'
+   ..\..\.venv\Scripts\python.exe -m app.cli import-questions --exam <examination id> --file ..\..\sample-data\practice_exam.json
+   ```
+3. **Roster** tab, **Import a roster**: choose a CSV file.
+   [`sample-data/demo_roster.csv`](sample-data/demo_roster.csv) has five made-up
+   students and shows the columns; only `roll_number`, `name` and `email` are
+   required, and `group` decides which invigilator sees the student.
+4. On the same tab issue the examination credentials. Each student gets a
+   one-time code, shown once and downloadable as a file; hand each student theirs.
+   A credential belongs to the first device that uses it.
+5. **Publish**, give the students the access code shown on the examination, and **Start**.
+
+### Read this before inviting anyone
+
+- The worker started above compiles and runs programs **directly on your
+  machine, as you, with no isolation**. Use it only with your own programs.
+  With other people's code the worker must be the sandboxed one on Linux
+  ([docs/SANDBOX_VALIDATION.md](docs/SANDBOX_VALIDATION.md)).
+- The application built above accepts a plain `http` server only on the same
+  machine. Students on their own laptops need a server with `https` and an
+  application built for its address
+  ([apps/student-desktop/provisioning/README.md](apps/student-desktop/provisioning/README.md),
+  [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+- Close remote-access and screen-recording tools first: the examination policy
+  suspends a session when it sees one.
+- Afterwards, delete `%APPDATA%\SecureC Exam` to remove what the application stored.
+
+Developers: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md).
 
 ## Tests
 
@@ -73,8 +135,9 @@ pwsh scripts/testing/run-all-tests.ps1
 runs every suite in turn: server, worker, server and worker together, shared
 code, both clients' unit tests, both end-to-end suites, and a mutation check that
 removes security guards and expects the tests to notice. Results and exactly
-what they do and do not show: [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md).
-Load measurements: [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md).
+what they do and do not show: [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md)
+(the 0.1.0 baseline) and [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) (what
+has been run since, and where).
 
 ## Documentation
 

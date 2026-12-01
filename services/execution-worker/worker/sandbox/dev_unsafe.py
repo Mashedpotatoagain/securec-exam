@@ -35,6 +35,29 @@ log = logging.getLogger("securec.worker.dev")
 
 # Windows exception codes reported as process exit statuses.
 _WINDOWS_SEGV = {0xC0000005, 0xC00000FD, 0xC0000374, 0xC0000409}
+
+
+def _no_crash_reporting_for_children() -> None:
+    """Let a crashing program end at once on Windows.
+
+    By default Windows hands a crashed process to its error reporting, which can keep the
+    process alive for seconds, most of all the first time a given program crashes. The run then
+    hit its time limit instead of being reported as a crash, and the worker's own self-test
+    (which crashes a program on purpose) failed on a first start and the worker refused all work.
+    Child processes inherit this setting.
+    """
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        sem_failcriticalerrors, sem_nogpfaulterrorbox, sem_noopenfileerrorbox = 0x0001, 0x0002, 0x8000
+        ctypes.windll.kernel32.SetErrorMode(sem_failcriticalerrors | sem_nogpfaulterrorbox | sem_noopenfileerrorbox)
+    except Exception:  # noqa: BLE001 - a convenience; the runner works without it
+        pass
+
+
+_no_crash_reporting_for_children()
 _WINDOWS_FPE = {0xC0000094, 0xC0000095}
 
 

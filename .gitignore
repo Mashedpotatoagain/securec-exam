@@ -82,3 +82,6 @@ apps/student-desktop/provisioning/securec.config.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# a second build output, used when the first is held open by another program
+apps/student-desktop/release-next/

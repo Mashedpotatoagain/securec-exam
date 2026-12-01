@@ -68,7 +68,15 @@ Write-Host 'Starting a development worker (window 2). NO ISOLATION: your own tes
 Start-Process -FilePath $python -WorkingDirectory (Join-Path $repo 'services\execution-worker') -ArgumentList '-m', 'worker'
 
 Write-Host 'Starting the staff portal on http://127.0.0.1:5173 (window 3)'
-Start-Process -FilePath 'pwsh' -WorkingDirectory $repo -ArgumentList '-NoExit', '-Command', 'npm run dev -w @securec/admin-web'
+# The shell this script was started from may not have Node.js on its PATH (a terminal opened
+# before Node.js was installed, for instance), and the new window inherits that PATH.
+$npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
+if (-not $npm) {
+  $npm = @("$env:ProgramFiles\nodejs\npm.cmd", "$env:LOCALAPPDATA\Programs\nodejs\npm.cmd") | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $npm) { throw 'Node.js (npm) was not found. Install Node.js 24, open a new terminal and run this script again; the server and worker windows that opened can stay.' }
+$env:Path = "$(Split-Path $npm);$env:Path"
+Start-Process -FilePath 'pwsh' -WorkingDirectory $repo -ArgumentList '-NoExit', '-Command', "& '$npm' run dev -w @securec/admin-web"
 
 $client = Join-Path $repo 'apps\student-desktop\release\win-unpacked\SecureC Exam.exe'
 Write-Host ''

@@ -35,6 +35,7 @@ const os = vi.hoisted(() => {
     },
     screen: {
       getAllDisplays: () => Array.from({ length: connected.displays }, () => ({})),
+      getDisplayMatching: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }),
       on: () => {
         counts.display += 1;
       },
@@ -67,6 +68,8 @@ const RELEASE_STEPS = [
 interface WindowOptions {
   /** The window accepts the request for kiosk mode but never enters it. */
   ignoresKiosk?: boolean;
+  /** The window says it is in kiosk mode but stays at its old size, as a non-resizable window does on Windows. */
+  staysSmall?: boolean;
   /** The window accepts the request for capture exclusion but does not report it as on. */
   ignoresProtection?: boolean;
 }
@@ -93,6 +96,9 @@ function fakeWindow(options: WindowOptions = {}) {
     },
     isDestroyed: () => false,
     isKiosk: () => state.kiosk,
+    // As on Windows: a window that has been made non-resizable does not grow to the screen.
+    getBounds: () =>
+      state.kiosk && !options.staysSmall && state.resizable ? { x: 0, y: 0, width: 1920, height: 1080 } : { x: 0, y: 0, width: 1280, height: 820 },
     isContentProtected: () => state.protected,
     focus: () => undefined,
     setFullScreenable: () => undefined,
@@ -188,8 +194,19 @@ describe('examination mode on a window', () => {
     const { mode, window } = harness();
     const result = await mode.enter(OPTIONS, BUILD);
     expect(result).toMatchObject({ ok: true, kiosk: true, simulated: false, foregroundDetection: 'SUPPORTED_ACTIVE' });
-    expect(window.state).toMatchObject({ kiosk: true, alwaysOnTop: true, resizable: false, minimizable: false, maximizable: false });
+    expect(window.state).toMatchObject({ kiosk: true, alwaysOnTop: true, minimizable: false, maximizable: false });
+    // Never made non-resizable: on Windows such a window does not grow to the screen.
+    expect(window.calls).not.toContain('setResizable(false)');
     expect(mode.isActive).toBe(true);
+    mode.leave('end of test');
+  });
+
+  it('does not take the word of the window for kiosk mode when it does not fill the screen', async () => {
+    const { mode } = harness({ staysSmall: true });
+    const result = await mode.enter(OPTIONS, BUILD);
+    expect(result.ok).toBe(true);
+    expect(result.kiosk).toBe(false);
+    expect(result.detail).toContain('could not be confirmed as full-screen');
     mode.leave('end of test');
   });
 

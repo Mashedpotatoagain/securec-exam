@@ -202,16 +202,20 @@ export class ExamMode {
       const requestProtection = options.contentProtection && support.requestable;
       win.setContentProtection(requestProtection);
       if (requestProtection) protection = ExamMode.requestedProtection(win, support.status);
-      win.setMinimizable(false);
-      win.setMaximizable(false);
-      win.setResizable(false);
+      // Kiosk mode first, and the window is never made non-resizable. On Windows a window that
+      // is not resizable does not grow to the screen: it reported kiosk mode and stayed at its
+      // old size in a corner (seen on Windows 11 with Electron 45). A kiosk window cannot be
+      // resized by the user anyway.
       win.setFullScreenable(true);
       win.setAlwaysOnTop(true, 'screen-saver');
       win.setKiosk(true);
       win.focus();
+      win.setMinimizable(false);
+      win.setMaximizable(false);
     }
-    // Asking for kiosk mode is not the same as being in it: check, and say so if it did not happen.
-    const kiosk = this.dryRun ? false : await ExamMode.confirmKiosk(win);
+    // Asking for kiosk mode is not the same as being in it: check, and say so if it did not
+    // happen. The window's own word is not enough either (see above), so its size is checked too.
+    const kiosk = this.dryRun ? false : (await ExamMode.confirmKiosk(win)) && ExamMode.coversItsDisplay(win);
     if (released()) return abandoned();
 
     // Observers. Each registration records how to undo itself.
@@ -312,6 +316,17 @@ export class ExamMode {
       await new Promise((resolve) => setTimeout(resolve, stepMs));
     }
     return false;
+  }
+
+  /** Whether the window fills the display it is on. Unknown counts as no. */
+  static coversItsDisplay(win: Pick<BrowserWindow, 'getBounds'>): boolean {
+    try {
+      const bounds = win.getBounds();
+      const display = screen.getDisplayMatching(bounds).bounds;
+      return bounds.width >= display.width && bounds.height >= display.height;
+    } catch {
+      return false;
+    }
   }
 
   /** Release every restriction and stop every observer. Safe to call at any time. */
