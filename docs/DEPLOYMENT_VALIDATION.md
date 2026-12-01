@@ -3,14 +3,17 @@
 What was run of the production deployment, where, what was observed, what that run exposed and
 how it was fixed, and what is still unproven.
 
-> **Run once, in one validation environment, on 2026-11-26.** The server stack ran in one KVM
+> **Run in one validation environment, on 2026-11-26, with a follow-up on 2026-12-01
+> ([section 15](#15-follow-up-run-on-2026-12-01)).** The server stack ran in one KVM
 > virtual machine and the worker container in another, on one workstation, with user-mode
 > networking between them, certificates from a throw-away authority, no DNS name and no public
 > address. That is a real Linux kernel, a real Docker Engine, real nginx, PostgreSQL, Redis and
 > isolate, so the status used below is "Tested in production-like deployment". It is not the
 > institution's server, network, certificate or load: [section 2](#2-the-environment-and-what-it-does-not-show)
-> lists what it cannot show. Two things asked for were **not run**: a compile-and-run job from a
-> student through the proxy to the worker and back, and operation from a second computer.
+> lists what it cannot show. Two things were not run on 2026-11-26 and were done in the follow-up:
+> a compile-and-run job from a student through the proxy to the worker and back, and operation
+> from a second computer (by scripts, with certificate verification; not yet with a browser or
+> the student application).
 
 Status words used here, and only these: *Not implemented*, *Implemented but untested*, *Tested
 using mocks or simulation*, *Tested in development*, *Tested in production-like deployment*,
@@ -34,7 +37,7 @@ runtime.
 | --- | --- |
 | Does the server stack work? | In the validation environment, yes: Compose accepts the files, the images build, the seven services start and become healthy, migrations apply, routing, WebSocket forwarding, TLS, network isolation, the production-configuration refusals, persistence, crash recovery of every service, and backup and restore with the repository's scripts all passed their checks in a complete run on the final files |
 | Does the worker container work? | In the validation environment, yes: built on its own VM, its self-test passed 19 of 19 probes through the Compose file, and the sandbox host suite passed 47 of 47 inside the container. It connected to the server stack, was accepted, and has stayed connected |
-| Was a student's program compiled and run end to end? | **No.** The worker is connected and the script for it exists (`validate-deployment.sh --only exam`); the job was not submitted |
+| Was a student's program compiled and run end to end? | **Yes, in the follow-up on 2026-12-01** (section 15): a correct program printed its answer, one that does not compile came back with the compiler's diagnostics, and one that never ends was stopped at its time limit. The requests went through the public proxy; the worker ran them in isolate on the other VM. Run once from the server machine and once from a second computer |
 | Did the real run expose defects that reading had not? | Yes, ten (section 4). Two matter beyond the validation: every request's query string, which can carry a one-time sign-in code, was being written to the API container's log; and the capability set written down by reading was wrong, in both directions |
 | Did it contradict anything claimed earlier? | Yes: the worker does not need `privileged`; and removing API replicas is not free of failed requests (section 6) |
 | What is still failed? | Removing API replicas while requests flow: about one request in forty was answered 504 |
@@ -87,12 +90,13 @@ every command and its output. Rows 1 to 14 are from the last complete run on the
 | 12 | Verify persistent storage | Tested in production-like deployment | step `persistence`. Evidence: docs/evidence/deployment/validation-20261126T173835Z.txt | 8 of 8. A synthetic record survives `down` and `up`; the volume and the schema revision are unchanged |
 | 13 | Verify service restart behaviour | Tested in production-like deployment | step `restart`. Evidence: docs/evidence/deployment/validation-20261126T173835Z.txt | 18 of 18. The API and the database, killed with SIGKILL from the host, are restarted by their policy and become healthy; readiness says 503 while the database is down and the API recovers without a restart; with Redis stopped liveness and an API request still succeed and readiness says 503; a recreated API container is found by the proxy without a reload; after stop and start the API starts after the database. Not covered: a host reboot, a daemon restart |
 | 14 | Verify database backup and restoration | Tested in production-like deployment | step `backup`, with `infrastructure/backup/backup.sh` and `restore.sh`. Evidence: docs/evidence/deployment/validation-20261126T173835Z.txt | 19 of 19. The dump is written, read back, mode 600, its checksum verifies; `restore.sh` refuses without a confirmation, refuses a checksum mismatch, and fails on a truncated dump before touching the database and restarts what it stopped; after a restore the earlier record is present, the later one absent, the triggers exist, the replaced database is kept. Not exercised: a restore while an examination is `ACTIVE` |
-| 15 | Verify operation from a second computer | Implemented but untested | Not run. Section 11 says how to reach the running stack | The nearest thing done: the probe from the workstation through the forwards (row 9), which is not a person, a browser or the student client |
+| 15 | Verify operation from a second computer | Implemented but untested | A person with a browser and the packaged student application; the second computer must trust the validation authority. Section 11 | Not done by a person. What scripts can check from a second computer was done on 2026-12-01 and is row 21 |
 | 16 | Scale the API to 2 and to 4 replicas; does the proxy find them without a reload? | Tested in production-like deployment | step `scale`. Evidence: docs/evidence/deployment/validation-20261126T173835Z.txt | Yes. The second replica served requests from the proxy's next look-up (within ten seconds); with four, every replica served; all 120 requests were answered 200; the proxy's master process was the same before and after |
 | 17 | Remove API replicas (4 to 1) while requests flow | Failed | step `scale`. Evidence: docs/evidence/deployment/validation-20261126T173835Z.txt, docs/evidence/deployment/validation-20261126T154752Z.txt | 1 of 40 requests was answered 504 after 6 s, in each of three runs after the fix of section 4 (R2); before it, one request hung until its client gave up at 20 s. Section 6 explains why and what to do |
 | 18 | Staff and student sign-in through the proxy (synthetic examination) | Tested in production-like deployment | step `exam`. Evidence: docs/evidence/deployment/validation-20261126T174151Z.txt | 5 of 5. An administrator made with the command-line tool, an instructor, a course, a published examination and a roster were created through the proxy; the instructor and three students sign in; a wrong credential is refused |
 | 19 | The worker connected to the server stack | Tested in production-like deployment | `validate-worker.sh --only connect` on the worker machine. Evidence: docs/evidence/deployment/worker-validation-20261126T175226Z.txt | The worker started with the deployed shape, passed its self-test (19 probes), verified the server's certificate with the private authority, and its requests for work are answered 200. Readiness on the server reported `workers: 1` when looked at on 2026-12-01; the container had then run for four days, healthy, with no restart. The evidence file itself says "Failed (1 of 4 checks)": that check counted the one 403 at start as a failure, which was the check's mistake (section 4: R9, and the worker's first request for work) |
-| 20 | A compile-and-run job from a student, through the proxy, to the worker and back | Implemented but untested | Not run | `validate-deployment.sh --only exam` on the server machine would run it (three programs: one correct, one that does not compile, one that never ends) |
+| 20 | A compile-and-run job from a student, through the proxy, to the worker and back | Tested in production-like deployment | step `exam`, 2026-12-01, on the updated stack. Evidence: docs/evidence/deployment/validation-20261201T082223Z.txt | 6 of 6. Three students sign in, a wrong credential is refused, a correct program prints its answer, one that does not compile comes back with the compiler's diagnostics, one that never ends is stopped at its time limit. The worker was the container on the second guest, connected through the worker listener over TLS |
+| 21 | Operation from a second computer, as far as scripts can check it | Tested in production-like deployment | 2026-12-01, from the Windows development laptop through an SSH tunnel to the public listener, every request verified against the validation authority. Evidence: docs/evidence/deployment/second-computer-20261201T082448Z.txt | Health; the portal (200); plain http redirected (301); the worker interface absent (404); a request without the authority fails verification; staff sign-in; a token renewal repeated with its retry key; the monitoring WebSocket, and a foreign origin refused (403); three students sign in; a bound credential refused from another device; a compile-and-run job. No browser, no student application |
 
 ## 4. Defects the real run exposed, and their fixes
 
@@ -171,9 +175,9 @@ request. Adding replicas, and replacing a container, lost nothing.
 
 | What | Why | How to run it |
 | --- | --- | --- |
-| A compile-and-run job end to end (row 20) | The step that started the worker came back to the session as declined, although the evidence shows it had run; nothing further was started after that | On the server machine: `scripts/deploy/validate-deployment.sh --only exam`. It makes one more synthetic examination and has a student run three programs |
-| Operation from a second computer (row 15) | Needs a person, a browser and the student client | Section 11 |
-| The corrected connect check and image identifiers of `validate-worker.sh` (R9) | Corrected after the run | `scripts/deploy/validate-worker.sh --only build,connect` on the worker machine |
+| A browser and the packaged student application from a second computer (rest of row 15) | Needs a person, and the second computer must trust the validation authority | Section 11 |
+| The corrected connect check and image identifiers of `validate-worker.sh` (R9) | **Run on 2026-12-01**: build 4 of 4 checks, connected to a server 4 of 4 | Section 15 |
+| A real certificate, DNS name, firewall and the institution's server | Not available in this environment | Section 2 |
 | Parking of a worker that refuses to start (R8) | No self-test failed during the run | Start the worker with a wrong `SECUREC_INTERNAL_API_URL` scheme (`http://`): it must stay up, unhealthy, without restarting |
 | A restore while an examination is `ACTIVE` (D9) | The synthetic examinations were never started before a restore | Start one, then run the `backup` step by hand |
 | The monitoring profile | Only parsed | `docker compose ... --profile monitoring up -d`; `postgres-exporter:v0.17.1` predates PostgreSQL 18 |
@@ -406,3 +410,68 @@ Changed by the run where marked.
 | DNS and certificates | Two names and four certificate files (`infrastructure/nginx/certs/README.md`). Without them the validation script issues throw-away ones |
 | Firewall, inbound on the server | 80 and 443 from clients; 8443 from the worker VM only; nothing else. `ufw` does not filter ports Docker publishes: use the `DOCKER-USER` chain or a firewall in front, and prove it from another machine |
 | Network during builds | Docker Hub, `deb.debian.org`, `pypi.org`, `registry.npmjs.org`; on the worker host also `github.com` (isolate) |
+
+## 15. Follow-up run on 2026-12-01
+
+Five days after the first run the same two VMs were still up (the stack and the worker container
+had run without a restart since 2026-11-26). The application had changed in between, so the
+follow-up did what an operator does for an update, and then ran what had been left out.
+
+**Update of a running deployment.** The current source was copied to the server VM and
+`scripts/deploy/validate-deployment.sh --only build,start,migrate,health,exam` was run against the
+running stack. The images were rebuilt, the services recreated, and **the second migration
+(`0002`, one new column) was applied to the database that had been in use since 2026-11-26**:
+"schema revision recorded: 0002". This is the first time an upgrade of an existing database, as
+opposed to building a new one, has run.
+
+**Then every non-destructive step again, on the updated stack**
+(`--only migrate,health,routing,websocket,tls,isolation,prodconfig,exam`,
+`docs/evidence/deployment/validation-20261201T082223Z.txt`):
+
+| Step | Result |
+| --- | --- |
+| Apply database migrations | Passed (5 checks) |
+| Verify all health checks | Passed (14) |
+| Verify reverse proxy routing | Passed (18) |
+| Verify WebSocket forwarding | Passed (3) |
+| Verify TLS configuration | Passed (18) |
+| Verify private network isolation | Passed (30) |
+| Verify production configuration validation | Passed (17) |
+| Synthetic examination, sign-in, compile-and-run job | Passed (6) |
+
+The destructive steps (persistence, restart, scale, backup, teardown) were not repeated; their
+results are those of 2026-11-26.
+
+**The worker container, rebuilt from the final worker code** on its VM
+(`worker-validation-20261201T082641Z.txt` and `...083021Z.txt`): refusals of a wrongly shaped
+container 5 of 5, self-test as deployed 19 of 19 probes, isolate's own environment check 4 of 4,
+connected to the server 4 of 4, sandbox host suite in the container 47 passed. The first of the
+two runs had 46 passed and 1 failed: a control in one test required an undisturbed compile to
+take more than 1.0 s and it took 0.99 s on this machine. That bound was a margin chosen by hand,
+not a property of the sandbox; it is now 0.75 s (one and a half times the delay it guards), and
+the suite passed in the container and, the same day, on the host route (47 passed).
+
+**From a second computer** (the Windows development laptop, through an SSH tunnel to the public
+listener; `second-computer-20261201T082448Z.txt`). Every request verified the certificate against
+the validation authority, and a request without that authority failed verification, as it should.
+Observed: health; the portal (200); plain http redirected (301); the worker interface absent from
+the public listener (404); an instructor's sign-in; a token renewal repeated with its retry key
+accepted by the deployed server; the monitoring WebSocket opened, sent its snapshot and answered a
+ping; the same WebSocket from another origin refused (403); three students signed in with their
+examination credentials; one of those credentials refused from another device; a wrong credential
+refused; and a student's three programs compiled and run by the worker. **Not done:** a browser
+and the packaged student application, which need that laptop to trust the validation authority.
+
+**What the follow-up corrected in the scripts** (found by running them a second time):
+
+| Where | What was wrong | Correction |
+| --- | --- | --- |
+| `validate-deployment.sh`, every step after `start` | Only the `start` step found out which authority signed the certificates, so a run of single steps failed at its first request with a certificate error | Every step that needs the stack now does |
+| `validate-deployment.sh`, health step | It required that no execution worker be connected, which is no longer true once a validated worker has been attached | It accepts "none connected" or the connected ones |
+| `synthetic_exam.py` | Each run signed the students in from a new random device. The server binds a credential to the first device, so the second run was refused, correctly (`CREDENTIAL_ALREADY_USED`) | The device of each synthetic student is kept with the sign-in details; for details from before that, new credentials are issued, as an invigilator would. The script now also checks that a bound credential is refused elsewhere |
+| `services/execution-worker` | The worker asked for work before its first heartbeat, so every start logged one refused claim | The heartbeat goes first (unit test) |
+
+**Still as on 2026-11-26:** the Failed item (removing API replicas loses a request), the parking
+of a refusing worker (never observed), a restore while an examination is active by the scripts
+themselves, the monitoring profile, the CI workflows, and everything section 2 says this
+environment cannot show.

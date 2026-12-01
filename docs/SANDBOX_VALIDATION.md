@@ -47,7 +47,10 @@ with `scripts/sandbox/dev-vm.sh`, rebuilt once from the fresh image so that the
 final run started from nothing, and is to be thrown away. It was set up by
 `scripts/sandbox/setup-worker-host.sh`: the worker directly on the machine,
 isolate under systemd. This document calls that the **host route**. The other
-route, the privileged container of `infrastructure/`, was not used.
+route, the worker container of `infrastructure/`, was not used for the runs in
+this document; it was built and run separately, on another guest, and that is
+reported in `docs/DEPLOYMENT_VALIDATION.md` (sections 10 and 15). It no longer
+needs to be privileged.
 
 "Tested in production-like deployment" below means exactly that and no more:
 the intended operating system release, a real kernel, real isolate and real GCC,
@@ -64,7 +67,7 @@ machine's network, no server was connected to it, and it carried no real load.
 | `run-sandbox-validation.sh`, `check-host-state.sh`, `check-fail-closed.sh`, `record-evidence.sh`, `show-isolate-reports.py` | Tested in production-like deployment | Each ran on that host; their output is the evidence of section 11 |
 | How a run or compile is judged from isolate's report; box creation, removal and recovery | Tested using mocks or simulation, and Tested in production-like deployment | `tests/test_isolate_unit.py`: isolate replaced by a stand-in, with reports written by hand from isolate's source and reports recorded from the real run. 140 unit tests pass on Windows and on the host |
 | The C programs of the self-test and the host suite | Tested in development, and Tested in production-like deployment | Cross-compiled on Windows with clang against glibc 2.36 and 2.39 headers; compiled by GCC 13.3 and run inside isolate on the host |
-| The worker container (`infrastructure/docker`, `infrastructure/deployment`) | Implemented but untested | Not built, not run. Nothing here covers it (section 9) |
+| The worker container (`infrastructure/docker`, `infrastructure/deployment`) | Tested in production-like deployment, but not by this document | Built and run on a second guest by the deployment validation: self-test 19 of 19, the host suite of section 7 inside the container 47 passed, connected to a server stack and ran real jobs (`docs/DEPLOYMENT_VALIDATION.md`, sections 10 and 15) |
 | Any other host: Ubuntu 26.04, another kernel, the real worker machine in its network | Implemented but untested | Not run |
 | The Hyper-V, VirtualBox and WSL2 instructions of section 3 | Implemented but untested | Written from memory; not used |
 
@@ -152,16 +155,20 @@ is on a disk that test fails.
 | A student's program or the compiler | a per-box user that exists nowhere else (60000 + box number), no capabilities | Observed: user 60880 in box 880, capability sets all zero |
 | `check-fail-closed.sh` | the worker's user, with `sudo` | It breaks isolate on purpose and restores it. It is a test, not part of running the worker; a production worker's user needs no `sudo` |
 
-**Prefer this to a privileged container, and never weaken the main server.**
-`infrastructure/` runs the worker in a privileged container on the dedicated
-virtual machine. isolate's manual says of that: "Running Isolate in containers
-is not recommended, since container managers usually do not delegate control
-groups properly. [...] If you still want to use containers, you are on your own
-and you probably have to make them privileged." The host route needs no
-privileged container, is the arrangement upstream documents, and is the only one
-that has run. Which of the two goes to production is the project owner's
-decision; either way the worker never runs on the server host, and the server
-host never gets `isolate`, a privileged container or student code.
+**Two routes, and never weaken the main server.** `infrastructure/` runs the
+worker in a container on the dedicated virtual machine. isolate's manual says of
+that: "Running Isolate in containers is not recommended, since container
+managers usually do not delegate control groups properly. [...] If you still
+want to use containers, you are on your own and you probably have to make them
+privileged." The deployment validation found that it does not have to be
+privileged: eight capabilities, an unconfined AppArmor profile and writable
+control groups are enough on Docker 29, and removing any one makes the self-test
+fail (`docs/DEPLOYMENT_VALIDATION.md`, section 10). The host route needs no
+container at all and is the arrangement upstream documents. Both have now run
+and passed the same host suite. Which of the two goes to production is the
+project owner's decision; either way the worker never runs on the server host,
+and the server host never gets `isolate`, a container with those capabilities
+or student code.
 
 ## 3. Creating the virtual machine
 
@@ -590,13 +597,15 @@ the sandbox is missing or broken; and that the setup survives a reboot.
 
 **It does not show:**
 
-- **Anything about the container.** `infrastructure/docker/worker.Dockerfile`,
+- **Anything about the container, by itself.** `infrastructure/docker/worker.Dockerfile`,
   `worker-entrypoint.sh` and `docker-compose.worker.yml` prepare control groups
-  in their own way, without systemd, and install Debian 12's GCC. None of it was
-  built or run. `run-sandbox-validation.sh` cannot run inside that container:
-  there is no systemd, no `isolate-check-environment`, no pytest and no tests in
-  the image. If the container is what goes to production it needs its own run.
-  The sysctl settings of section 4.2 are host settings and are needed there too.
+  in their own way, without systemd, and install Debian 12's GCC.
+  `run-sandbox-validation.sh` does not run inside that container. The container
+  has had its own run, with its own script (`scripts/deploy/validate-worker.sh`),
+  reported in `docs/DEPLOYMENT_VALIDATION.md`: the self-test and the host suite
+  of section 7 pass there too. The sysctl settings of section 4.2 are host
+  settings and are needed there as well; the container's entry point refuses a
+  host without them.
 - **Another kernel, another release, another host.** One kernel version, one
   GCC, a KVM guest. Not Ubuntu 26.04. Not the machine that will serve the
   examination, and not that machine's network: no firewall was involved and no
@@ -725,6 +734,40 @@ were overwritten by the final run and are not kept.
 | `kernel-log-of-the-final-boot.txt` | `dmesg` at the end, with the kernel's out-of-memory reports |
 | `first-run/first-validation-run-console.txt` | The very first validation run, on the first machine: 45 passed, 1 failed. As produced, by the first version of the script, which did not yet print the environment at the top (it is in its section 2) |
 | `first-run/raw-reports-after-the-first-run.txt` | The first look at isolate's raw reports, with which the first run was understood. No header: it was an ad-hoc script, later turned into `show-isolate-reports.py` |
+
+## 11a. Re-run on 2026-12-01 with the final code
+
+Five days later the guest was still as the last run had left it (booted
+2026-11-26 17:48:52, never restarted since). Two changes had been made to the
+worker in the meantime, neither in the sandbox runner: the worker now sends its
+first heartbeat before its first claim (`worker/scheduler/loop.py`), and one
+control in the host suite was loosened (below). The validation was run again on
+that code:
+
+```
+bash scripts/sandbox/run-sandbox-validation.sh        # as the securec user, 2026-12-01 08:31 UTC
+    Passed   host is as setup-worker-host.sh left it (check-host-state.sh)
+    Passed   1. isolate 2.7 installed as its documentation requires
+    Passed   2. kernel, cgroup, GCC and isolate versions recorded
+    Passed   3. isolate-check-environment: every required line PASS
+    Passed   4a. fail-closed start-up
+    Passed   4b. python -m worker.selftest: every probe passed
+    Passed   unit tests on this host                       (141 passed)
+    Passed   5 to 15. host test suite                      (47 passed in 44 s)
+    OVERALL: Passed
+```
+
+Evidence: `docs/evidence/sandbox/19-validation-final-code-20261201.txt`.
+
+**The loosened control.** `test_12_cancelling_during_compilation_stops_the_compiler`
+first compiles a large source undisturbed, to show that a compile cancelled half
+a second in was stopped by the cancellation and not by finishing. It required
+the undisturbed compile to take more than 1.0 s. On this guest it takes about
+1.1 s; in the worker container on the other guest it took 0.97 to 1.00 s, and
+the control failed there, once on 2026-12-01 and in four of six extra runs on
+2026-11-26. The bound is now 0.75 s, one and a half times the delay it guards.
+Nothing about the sandbox changed. After the change the suite passed on this
+guest (above) and in the container (47 passed).
 
 ## 12. What was checked online, and what was not
 

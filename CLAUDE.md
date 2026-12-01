@@ -95,6 +95,24 @@ pwsh tests/load/run_experiments.ps1 -DatabaseUrl (pwsh scripts/setup/dev-postgre
 in these commands is emptied: never run two of them at once, and never point
 them at a database you want to keep.
 
+On an Ubuntu host, without root (PostgreSQL and a real Redis, loopback only):
+
+```sh
+scripts/setup/dev-linux-services.sh setup      # once; then: start | stop | status
+python3 -m venv .venv && .venv/bin/pip install -r services/backend/requirements-dev.txt -r services/execution-worker/requirements.txt
+eval "$(scripts/setup/dev-linux-services.sh env securec_dev)"    # database, Redis and the commands the outage tests use
+.venv/bin/python -m pytest tests/production --rootdir tests/production -p no:cacheprovider -rs   # 55 tests, none skipped
+bash tests/load/run_experiments.sh --python .venv/bin/python     # database from: env securec_load
+```
+
+The sandbox and the container deployment need root and a host that may be
+reconfigured. `scripts/sandbox/dev-vm.sh` makes a throwaway Ubuntu virtual
+machine on an Ubuntu host with KVM, without root on that host; inside it,
+`scripts/sandbox/setup-worker-host.sh` and `run-sandbox-validation.sh` (the
+sandbox), or `scripts/deploy/install-docker.sh`, `validate-deployment.sh` and
+`validate-worker.sh` (the deployment). `docs/SANDBOX_VALIDATION.md` and
+`docs/DEPLOYMENT_VALIDATION.md` give the sequence.
+
 After changing models: update `services/backend/migrations/versions/` and run
 `python scripts/docs/generate_schema_doc.py`. After changing the API: run
 `python -m app.cli export-openapi ../../docs/openapi.json` from
@@ -123,11 +141,24 @@ After changing models: update `services/backend/migrations/versions/` and run
   so races, deadlocks and stale reads cannot happen there. Anything about
   simultaneous requests is tested in `tests/production` on PostgreSQL, and a
   new concurrency guard goes into `tests/production/mutation_check.py`.
+- **Outside services never hold a request.** Every call on PostgreSQL or Redis
+  has a time-out; a database error is answered 503 with `Retry-After`; Redis
+  failing means doing without it for a few seconds (ADR-025, ADR-027). Saving
+  and submitting must work with Redis and the workers gone.
+- **Sign-in tokens.** A refresh token is single-use and its reuse revokes the
+  session. The one exception is the client's own repeat of a renewal, carried
+  by `retry_key` (ADR-028). Do not add a grace period without a key.
 - **Tests.** `tests/helpers.py` provides `World` and `Actor`; tests read as
   scenarios and assert on what a user could observe. A new guard gets a test
   that fails without it; consider adding it to the mutation check.
+- **Validation documents are tested.** `tests/deployment` checks that every
+  row of the results table in `docs/DEPLOYMENT_VALIDATION.md` has one of the
+  nine status words and, if it claims a run, names an evidence file that
+  exists. Keep to that when editing it.
 - **Desktop.** Everything privileged is in `electron/` behind validated IPC
-  (`channels.ts`, `ipc.ts`). Test hooks are gated on `!app.isPackaged`. Pure
+  (`channels.ts`, `ipc.ts`). The page must be listening (`listen()`) before it
+  asks for examination mode: the main process reports during the entry. Test
+  hooks are gated on `!app.isPackaged`. Pure
   logic (classifiers, parsers, the paste guard) lives outside `electron/` so it
   can be unit-tested. Platform probes return `ProbeResult` and say
   `UNABLE_TO_VERIFY` when they do not know.
@@ -156,17 +187,29 @@ After changing models: update `services/backend/migrations/versions/` and run
 - The desktop application refuses to close during examination mode, so
   end-to-end tests kill its process tree.
 
-## What has not been run
+## What has and has not been run
 
-Read `PRODUCTION_READINESS.md` and `KNOWN_LIMITATIONS.md` before changing
-anything in these areas, because there is no run-time evidence to protect you:
-the `isolate` sandbox (never run), a real Redis server (only an in-process
-stand-in; `tests/production/test_redis.py` has never run), every container
-and deployment file (checked by reading and by `tests/deployment` only), the
-macOS and Linux clients, and the real examination window on any platform
-(kiosk mode, capture exclusion, a paste from another application). PostgreSQL
-has been run on Windows in development only, not on Linux and not in the
-deployment.
+`PRODUCTION_READINESS.md` is the record, gate by gate; `docs/PRODUCTION_TEST_REPORT.md`
+has the counts. In short:
+
+- **Run for real, on Linux:** PostgreSQL and a real Redis with several server
+  processes (a development workstation); the `isolate` sandbox by the host
+  route, and the container deployment with the worker container, in throwaway
+  virtual machines. Real programs have been compiled and run end to end
+  through the deployed stack.
+- **Never run by a person on a real machine:** the student application's real
+  examination window on any platform (kiosk mode, capture exclusion, a paste
+  from another application, the installer). `docs/MANUAL_PLATFORM_TESTS.md` is
+  the sequence; every result in it says "Not run". The unit and end-to-end
+  tests use a stand-in window.
+- **Never run at all:** the macOS and Linux clients; the CI workflows; the
+  monitoring profile; anything on the institution's server.
+
+Read `PRODUCTION_READINESS.md` and `KNOWN_LIMITATIONS.md` before changing code
+in an area with no run-time evidence. When you change the worker, the sandbox
+or a deployment file, the unit tests are not enough: the evidence in
+`docs/evidence/` belongs to the code it was produced from, and a claim in a
+validation document must be re-earned.
 
 ## Do not
 
@@ -178,5 +221,8 @@ deployment.
   approved one thing: the private PostgreSQL under `.tools` (unpacked from the
   archive in `.tools/_dl/`, loopback only, no Windows service), started and
   stopped with `scripts/setup/dev-postgres.ps1`. Installing WSL, Docker,
-  Redis or the student application itself has **not** been approved: ask.
+  Redis or the student application itself on the Windows machine has **not**
+  been approved: ask. The owner has also allowed the use of their Ubuntu
+  workstations (2026-11-26); there, work without root, keep everything in one
+  directory, install nothing system-wide, and leave their other work alone.
 - Delete or overwrite files you did not create without looking at them first.
