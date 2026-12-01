@@ -85,3 +85,6 @@ Thumbs.db
 
 # a second build output, used when the first is held open by another program
 apps/student-desktop/release-next/
+
+# working instructions for the AI assistant; the public version is CONTRIBUTING.md
+CLAUDE.md

@@ -1,6 +1,7 @@
-# CLAUDE.md
+# Contributing
 
-Guidance for an AI assistant (or a new developer) working in this repository.
+Guidance for anyone working in this repository: what the project is, the rules that
+are not negotiable, how to run the tests, and the conventions the code follows.
 
 ## What this is
 
@@ -213,16 +214,11 @@ validation document must be re-earned.
 
 ## Do not
 
-- Commit or push unless asked. The repository is local, with no remote; never
-  add a public remote, and never commit submissions, rosters of real students,
-  credentials, database files or installers (see `.gitignore`).
-- Start services, install software, or change settings on the developer's
-  machine beyond the repository and its `.venv` without asking. The owner has
-  approved one thing: the private PostgreSQL under `.tools` (unpacked from the
-  archive in `.tools/_dl/`, loopback only, no Windows service), started and
-  stopped with `scripts/setup/dev-postgres.ps1`. Installing WSL, Docker,
-  Redis or the student application itself on the Windows machine has **not**
-  been approved: ask. The owner has also allowed the use of their Ubuntu
-  workstations (2026-11-26); there, work without root, keep everything in one
-  directory, install nothing system-wide, and leave their other work alone.
+- Commit submissions, rosters of real students, credentials, database files or
+  installers (see `.gitignore`).
+- Start services, install software or change settings on a machine beyond the
+  repository and its `.venv` without the say-so of whoever owns it. The
+  development scripts are written to stay inside the repository folder (the
+  private PostgreSQL under `.tools`, loopback only, no service) or, on an Ubuntu
+  host, inside one directory and without root.
 - Delete or overwrite files you did not create without looking at them first.

@@ -39,7 +39,7 @@ repository (`.venv/`, `node_modules/`, `.tools/`).
 
 ### Phase 0: Planning and threat modelling
 - [x] Inspect repository and environment
-- [x] `IMPLEMENTATION_PLAN.md`, `PROGRESS.md`, `ARCHITECTURAL_DECISIONS.md`, `CLAUDE.md`
+- [x] `IMPLEMENTATION_PLAN.md`, `PROGRESS.md`, `ARCHITECTURAL_DECISIONS.md`, `CONTRIBUTING.md`
 - [x] `docs/ARCHITECTURE.md` (modules, trust boundaries, session state machine)
 - [x] `docs/THREAT_MODEL.md`
 - [x] `docs/SECURITY_CAPABILITY_MATRIX.md` (design-time; test status filled in later)

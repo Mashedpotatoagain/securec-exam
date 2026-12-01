@@ -296,7 +296,7 @@ pwsh scripts/testing/run-all-tests.ps1
 ```
 
 `run-all-tests.ps1` runs every suite in this report in sequence and prints a
-summary. Individual commands are in `docs/DEVELOPMENT_SETUP.md` and `CLAUDE.md`.
+summary. Individual commands are in `docs/DEVELOPMENT_SETUP.md` and `CONTRIBUTING.md`.
 
 To run the server tests on PostgreSQL, including the test skipped above:
 
