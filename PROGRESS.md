@@ -99,8 +99,6 @@ a document. Counts and commands are in `docs/TESTING_REPORT.md`.
 
 ## 4. Unresolved external requirements
 
-Things only the project owner or the institution can provide:
-
 1. **A Linux host** (a virtual machine with cgroup v2) to run and verify the
    execution sandbox.
 2. **PostgreSQL and Redis**, to run the production data path. A local
