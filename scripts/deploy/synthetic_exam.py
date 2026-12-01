@@ -168,7 +168,10 @@ def create_exam(api: Client, staff: str, course_id: str, label: str, students: i
     code = api.call("GET", f"/exams/{exam['id']}", token=staff)["access_code"]
     return {
         "exam_id": exam["id"], "exam_name": f"{label} {tag}", "access_code": code, "question_id": question["id"],
-        "students": [{"roll_number": row["roll_number"], "credential": row["credential"]} for row in issued],
+        # "instance" stands for the student's laptop. A credential belongs to the first device that
+        # uses it, so every later sign-in of this student has to come from the same one.
+        "students": [{"roll_number": row["roll_number"], "credential": row["credential"], "instance": secrets.token_hex(12)}
+                     for row in issued],
     }
 
 
@@ -214,13 +217,31 @@ def cmd_signin(args: argparse.Namespace) -> int:
     me = api.call("GET", "/auth/me", token=staff["access_token"])
     status = api.call("GET", "/exams/" + state["exam_id"], token=staff["access_token"])["status"]
     print(f"ok: staff sign-in: {me.get('email', state['instructor_email'])}; the examination is {status}")
+    if any("instance" not in student for student in state["students"]):
+        # A state file written before the device was remembered: its credentials are bound to devices
+        # nobody knows any more, and the server rightly refuses them from anywhere else
+        # (CREDENTIAL_ALREADY_USED). New ones are issued, as an invigilator would for a student
+        # whose laptop was replaced.
+        issued = api.call("POST", f"/exams/{state['exam_id']}/roster/credentials", {"regenerate": True}, token=staff["access_token"])
+        fresh = {row["roll_number"]: row["credential"] for row in issued}
+        for student in state["students"]:
+            student["credential"] = fresh[student["roll_number"]]
+            student["instance"] = secrets.token_hex(12)
+        save(args.state, state)
+        print(f"ok: new credentials issued for {len(fresh)} student(s) whose earlier ones were bound to a device of an earlier run")
     for student in state["students"]:
-        token = student_token(api, student, secrets.token_hex(12))
+        token = student_token(api, student, student["instance"])
         me = api.call("GET", "/auth/me", token=token)
         print(f"ok: student sign-in: {student['roll_number']} ({me.get('full_name', '?')})")
+    try:  # the same credential from another device is refused: it is bound to the first one
+        student_token(api, state["students"][0], secrets.token_hex(12))
+    except Failure as refused:
+        print(f"ok: a credential already used on one device is refused on another ({str(refused).split(' -> ')[-1]})")
+    else:
+        raise Failure("a credential bound to one device was ACCEPTED from another")
     wrong = dict(state["students"][0], credential="WRONG-WRONG-WRONG")
     try:
-        student_token(api, wrong, secrets.token_hex(12))
+        student_token(api, wrong, state["students"][0]["instance"])
     except Failure as refused:
         print(f"ok: a wrong credential is refused ({str(refused).split(' -> ')[-1]})")
     else:

@@ -1,0 +1,44 @@
+# Operation from a second computer: Windows 11 laptop -> SSH tunnel -> workstation -> application VM (public listener, ports 443 and 80)
+# date (UTC): 2026-12-01T08:24:48Z
+# Every request verifies the server's certificate against the validation run's throw-away authority.
+# curl here is the Windows build (schannel); --ssl-no-revoke only skips the revocation look-up, which that authority does not offer.
+
+$ curl https://exam.validation.test/api/v1/health
+{"data":{"service":"securec-exam","status":"ok","version":"0.1.0","institution":"Deployment Validation","min_client_version":"0.1.0","server_time":"2026-12-01T08:24:49.081588Z"}}
+
+$ curl -o NUL -w "%{http_code}" https://exam.validation.test/      # the portal
+200
+
+$ curl -w "%{http_code} %{redirect_url}" http://exam.validation.test/      # plain http
+301 https://exam.validation.test/
+
+$ curl -X POST -w "%{http_code}" https://exam.validation.test/internal/v1/worker/claim      # the worker interface is not on the public listener
+404
+
+$ curl https://exam.validation.test/api/v1/health      # without the validation authority: verification must fail
+curl: (60) schannel: SEC_E_UNTRUSTED_ROOT (0x80090325) - The certificate chain was issued by an authority that is not trusted.
+
+$ python ws_check.py      # sign-in, renewal repeated with its retry key, monitoring WebSocket, foreign origin
+ok: instructor signed in from this computer; token lifetime 900 s
+ok: a renewal repeated with its retry key is accepted by the deployed server: True
+ok: monitoring WebSocket through the proxy: snapshot | examination PUBLISHED | sessions listed 0
+ok: the socket answers a ping: 2026-12-01T08:24:49.935204Z
+ok: a WebSocket from another origin is refused: InvalidStatus server rejected WebSocket connection: HTTP 403
+
+$ python scripts/deploy/synthetic_exam.py signin      # staff and three students, through the proxy
+ok: staff sign-in: instructor-e51080@validation.test; the examination is PUBLISHED
+ok: student sign-in: E23241001 (Synthetic Student E23241 001)
+ok: student sign-in: E23241002 (Synthetic Student E23241 002)
+ok: student sign-in: E23241003 (Synthetic Student E23241 003)
+ok: a credential already used on one device is refused on another (HTTP 403 (CREDENTIAL_ALREADY_USED: This examination credential has already been used on another device. Ask an invigilator to issue a new one.))
+ok: a wrong credential is refused (HTTP 401 (INVALID_CREDENTIALS: Incorrect identifier or examination credential))
+
+$ python scripts/deploy/synthetic_exam.py run-job      # a student compiles and runs C through the proxy; the worker is on another VM
+ok: examination 757169e5-e268-4c58-a286-de5b0e995663 made for this job run
+ok: student B9F98E001 joined, passed the preflight report and is writing the examination
+job [correct program]: status COMPLETED; compile SUCCESS; results: SUCCESS passed=True cpu=1ms
+ok: the correct program compiled, ran in the sandbox and printed '3\n'
+job [program that does not compile]: status COMPLETED; compile ERROR; results: none
+ok: the broken program was reported as a compile error, with the compiler's diagnostics
+job [program that never ends]: status COMPLETED; compile SUCCESS; results: TIME_LIMIT_EXCEEDED passed=False cpu=2601ms
+ok: the endless program was stopped at its time limit

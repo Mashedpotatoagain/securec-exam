@@ -1,0 +1,243 @@
+SecureC Exam execution worker: container validation
+started (UTC): 20261201T082641Z
+project: securec-validate-worker    steps: host build refusals selftest environment suite connect
+source tree (git write-tree, given by the caller): 721641ab789d0fefd2978e83ab31c2910a31cd56
+
+=== host: The worker host
+
+$ uname -a
+Linux securec-workerc 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[exit status 0] operating system
+
+$ sh -c head\ -n\ 4\ /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+[exit status 0] distribution
+
+$ sh -c nproc\;\ free\ -m\ \|\ sed\ -n\ 2p
+4
+Mem:            3914         637         575           1        3021        3276
+[exit status 0] processors and memory
+
+$ docker version --format client\ \{\{.Client.Version\}\}\ server\ \{\{.Server.Version\}\}
+client 29.10.1 server 29.10.1
+[exit status 0] Docker
+  note              Docker: client 29.10.1 server 29.10.1; Compose 5.8.0
+
+$ docker info --format cgroup\ v\{\{.CgroupVersion\}\}\,\ driver\ \{\{.CgroupDriver\}\}\,\ security\ options\ \{\{.SecurityOptions\}\}
+cgroup v2, driver systemd, security options [name=apparmor,profile=default name=seccomp,profile=builtin name=cgroupns]
+[exit status 0] cgroup driver and version
+
+$ sh scripts/deploy/prepare-worker-host.sh --check
+worker host: securec-workerc, kernel 6.8.0-147-generic
+  ok       kernel.core_pattern is not a pipe (core)
+  ok       apport.service is not enabled
+  ok       swap is off
+  ok       /etc/fstab has no swap
+  ok       fs.protected_hardlinks = 1
+  ok       fs.protected_symlinks = 1
+  ok       kernel.dmesg_restrict = 1
+  ok       cgroup v2 with the memory controller
+the host meets the worker container's requirements
+[exit status 0] the host requirements of the worker container
+  PASS              the host meets the worker container's requirements (core dumps, swap, hard links, cgroup v2)
+
+=== build: Build the worker image and its validation variant
+  note              the complete build output goes to docs/evidence/deployment/worker-validation-20261201T082641Z-build.txt
+  PASS              the deployed image builds (securec/worker:0.1.0)
+  PASS              the validation image builds (securec/worker-validation:0.1.0: the deployed image plus pytest and the worker's tests)
+
+$ docker image inspect --format securec/worker:0.1.0\ \{\{.Id\}\}\ created\ \{\{.Created\}\} securec/worker:0.1.0
+securec/worker:0.1.0 sha256:bc76a90ae8beacd6a18df088891a684f7c343f68ab3331bed081969db14a15a6 created 2026-12-01T08:26:44.296982087Z
+[exit status 0] identifier of the deployed image
+
+$ docker image inspect --format securec/worker-validation:0.1.0\ \{\{.Id\}\}\ created\ \{\{.Created\}\} securec/worker-validation:0.1.0
+securec/worker-validation:0.1.0 sha256:a343cbd248bee06240d3b913a6e8fbb4968b9791a78839acf9018f10924433e7 created 2026-12-01T08:26:48.036095995Z
+[exit status 0] identifier of the validation image
+
+$ docker run --rm --entrypoint /usr/local/bin/isolate securec/worker:0.1.0 --version
+The process isolator 2.7
+(c) 2012--2026 Martin Mares and Bernard Blackham
+Built on 2026-11-26 from Git commit v2.7
+[exit status 0] isolate in the image
+  PASS              the image carries isolate 2.7, built from the pinned commit
+
+$ docker run --rm --entrypoint /opt/venv/bin/python securec/worker:0.1.0 -c import\ pytest
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'pytest'
+[exit status 1] the deployed image has no test runner
+  PASS              the deployed image carries no pytest and no tests
+
+=== refusals: The entry point refuses a container that is not shaped as deployed
+
+$ docker run --rm --cgroupns=private --tmpfs /tmp --cap-drop ALL --cap-add SYS_ADMIN --cap-add NET_ADMIN --cap-add SYS_CHROOT --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --security-opt apparmor=unconfined --security-opt writable-cgroups=true securec/worker:0.1.0 selftest
+worker-entrypoint: /var/local/lib/isolate is not a tmpfs mount. Start the container with a size-limited tmpfs there (--tmpfs /var/local/lib/isolate:size=1g,exec,mode=0755), as the Compose file does: on the container's disk a program could fill the host.
+[exit status 2] no tmpfs for the box directory
+  PASS              the entry point refuses: no tmpfs for the box directory
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec --tmpfs /tmp --cap-drop ALL --cap-add SYS_ADMIN --cap-add NET_ADMIN --cap-add SYS_CHROOT --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --security-opt apparmor=unconfined --security-opt writable-cgroups=true securec/worker:0.1.0 selftest
+worker-entrypoint: /var/local/lib/isolate must belong to root with mode 0755 (mount it with mode=0755); it is owner 0, mode 2755
+[exit status 2] a tmpfs that is not mode 0755
+  PASS              the entry point refuses: a tmpfs that is not mode 0755
+
+$ docker run --rm --cgroupns=host --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp --cap-drop ALL --cap-add SYS_ADMIN --cap-add NET_ADMIN --cap-add SYS_CHROOT --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --security-opt apparmor=unconfined --security-opt writable-cgroups=true securec/worker:0.1.0 selftest
+worker-entrypoint: this container does not have a private cgroup namespace at its root (start it with 'cgroup: private' / --cgroupns=private)
+[exit status 2] the host's cgroup namespace
+  PASS              the entry point refuses: the host's cgroup namespace
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp securec/worker:0.1.0 selftest
+worker-entrypoint: /sys/fs/cgroup is read-only: the container needs a writable cgroup tree (security_opt writable-cgroups=true, Docker Engine 28 or later, as the Compose file has it)
+[exit status 2] Docker's defaults (a read-only cgroup tree)
+  PASS              the entry point refuses: Docker's defaults (a read-only cgroup tree)
+
+$ as_deployed securec/worker:0.1.0 host-suite
+worker-entrypoint: this is not the validation image: build it with --target validation (see worker.Dockerfile)
+[exit status 2] the sandbox host suite is not in the deployed image
+  PASS              the deployed image refuses to run the host suite
+
+=== selftest: The sandbox self-test, through the Compose file (as deployed)
+
+$ docker compose -p securec-validate-worker --env-file /tmp/securec-validate-worker.7gt7lW/placeholder.env -f infrastructure/deployment/docker-compose.worker.yml run --rm --no-deps -T worker selftest
+ Container securec-validate-worker-worker-run-fce8f9f5bd46 Creating 
+ Container securec-validate-worker-worker-run-fce8f9f5bd46 Created 
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+[PASS] functional hello: ok
+[PASS] functional stdin_scanf_fgets_getchar: ok
+[PASS] functional math_library: ok
+[PASS] functional nonzero_exit: ok
+[PASS] functional segmentation_fault: ok
+[PASS] functional division_by_zero: ok
+[PASS] functional compile_error: ok
+[PASS] functional compile_warning: ok
+[PASS] functional infinite_loop: ok
+[PASS] functional output_flood: ok
+[PASS] isolation  sleep_past_wall_limit: ok
+[PASS] isolation  memory_exhaustion: ok
+[PASS] isolation  fork_bomb: ok
+[PASS] isolation  network_access: ok
+[PASS] isolation  host_file_access: ok
+[PASS] isolation  environment_and_identity: ok
+[PASS] isolation  other_processes_invisible: ok
+[PASS] isolation  compile_time_host_include: ok
+[PASS] isolation  compile_bomb: ok
+19/19 probes passed
+[exit status 0] docker compose run --rm worker selftest
+  PASS              every probe passed (19/19) with the isolate sandbox
+  PASS              the isolation probes ran and passed: 9 of them
+
+=== environment: isolate-check-environment inside the container (read-only)
+
+$ as_deployed securec/worker:0.1.0 check-environment
+Using cgroup root: /sys/fs/cgroup/isolate
+Checking for cgroup support for cpuset.cpus ... PASS
+Checking for cgroup support for cpuset.mems ... PASS
+Checking for cgroup support for cpu.stat ... PASS
+Checking for cgroup support for cgroup.procs ... PASS
+Checking for cgroup support for memory.events ... PASS
+Checking for cgroup support for memory.max ... PASS
+Checking for swap ... PASS
+Checking for simultaneous multithreading ... PASS
+Checking for CPU frequency scaling ... SKIPPED (not detected)
+Checking for Intel frequency boost ... SKIPPED (not detected)
+Checking for general frequency boost ... SKIPPED (not detected)
+Checking for kernel address space randomisation ... FAIL
+WARNING: address space randomisation is enabled.
+Checking for transparent hugepage support ... echo 0 > /proc/sys/kernel/randomize_va_space
+FAIL
+echo never > /sys/kernel/mm/transparent_hugepage/enabled
+WARNING: transparent hugepages are enabled.
+echo never > /sys/kernel/mm/transparent_hugepage/defrag
+WARNING: transparent hugepage defrag is enabled.
+echo 0 > /sys/kernel/mm/transparent_hugepage/khugepaged/defrag
+WARNING: khugepaged defrag is enabled.
+Checking for core file pattern ... PASS
+Checking for hard link protection ... PASS
+Checking for asymmetric cores ... PASS
+[exit status 1] isolate-check-environment
+  PASS              isolate's check: cgroup support for memory.max
+  PASS              isolate's check: swap
+  PASS              isolate's check: core file pattern
+  PASS              isolate's check: hard link protection
+  note              isolate reports that address space randomisation is ON. That check is about repeatable timings in contests; it is a protection and is deliberately left on here.
+  note              isolate reports transparent huge pages enabled: also a matter of repeatable timings, not of isolation; left as the host has it.
+
+=== suite: The sandbox host suite inside the validation image, shaped as deployed
+
+$ as_deployed securec/worker-validation:0.1.0 host-suite -rs
+...................................F...........                          [100%]
+=================================== FAILURES ===================================
+___________ test_12_cancelling_during_compilation_stops_the_compiler ___________
+
+sandbox = <worker.sandbox.isolate.IsolateSandbox object at 0x76fa235e8b10>
+box_root = PosixPath('/var/local/lib/isolate')
+
+    def test_12_cancelling_during_compilation_stops_the_compiler(sandbox, box_root) -> None:
+        slot = 3
+        slow = job(SLOW_TO_COMPILE, [""], kind="COMPILE", max_source_bytes=256 * 1024)
+        # Control: left alone, this compile runs to its end and takes well over the half second after which the
+        # cancellation below arrives. So a "cancelled" result below is the cancellation's doing.
+        started = time.monotonic()
+        alone = process_job(sandbox, slot, slow)
+        undisturbed = time.monotonic() - started
+>       assert alone["compile"]["outcome"] == base.COMPILE_WARNINGS and undisturbed > 1.0, (alone["compile"]["outcome"], undisturbed)
+E       AssertionError: ('SUCCESS_WITH_WARNINGS', 0.9857245860039257)
+E       assert ('SUCCESS_WITH_WARNINGS' == 'SUCCESS_WITH_WARNINGS'
+E         
+E           SUCCESS_WITH_WARNINGS and 0.9857245860039257 > 1.0)
+
+tests/test_isolate_host.py:785: AssertionError
+1 failed, 46 passed in 37.63s
+[exit status 1] pytest tests/test_isolate_host.py (SECUREC_REQUIRE_ISOLATE_HOST=1)
+  note              pytest: 1 failed, 46 passed in 37.63s
+  FAIL              the host suite did not pass in the container (exit status 1; 1 failed, 46 passed in 37.63s)
+
+=== connect: Start the worker against the server named in .env
+  note              server: https://exam-internal.validation.test:9443; worker name: validation-worker-1
+
+$ compose_connect up -d
+ Container securec-validate-worker-worker-1 Recreate 
+ Container securec-validate-worker-worker-1 Recreated 
+ Container securec-validate-worker-worker-1 Starting 
+ Container securec-validate-worker-worker-1 Started 
+[exit status 0] docker compose up -d
+  PASS              docker compose up -d
+
+$ sh -c docker\ logs\ \'6a854341d1047c1608deddd2e1c7a3a1eedc6ac50652525f0fcf7dc551f53883\'\ 2\>\&1\ \|\ tail\ -n\ 40
+2026-12-01 08:27:36,851 INFO securec.worker worker validation-worker-1 starting: sandbox=isolate api=https://exam-internal.validation.test:9443
+2026-12-01 08:27:42,498 INFO securec.worker self-test: passed (19 probes, 0 failed, sandbox=isolate)
+2026-12-01 08:27:42,507 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat "HTTP/1.1 200 OK"
+2026-12-01 08:27:42,514 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat "HTTP/1.1 200 OK"
+2026-12-01 08:27:47,607 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-12-01 08:27:47,608 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-12-01 08:27:52,524 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat "HTTP/1.1 200 OK"
+2026-12-01 08:27:52,703 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-12-01 08:27:52,704 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-12-01 08:27:57,800 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-12-01 08:27:57,800 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-12-01 08:28:02,534 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat "HTTP/1.1 200 OK"
+2026-12-01 08:28:02,896 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-12-01 08:28:02,897 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+[exit status 0] the worker's log
+  PASS              the worker ran its self-test at start and it passed
+  PASS              the server answers the worker's requests for work (the latest one: 200)
+
+$ docker inspect --format health\ \{\{.State.Health.Status\}\}\,\ state\ \{\{.State.Status\}\}\,\ restarts\ \{\{.RestartCount\}\} 6a854341d1047c1608deddd2e1c7a3a1eedc6ac50652525f0fcf7dc551f53883
+health healthy, state running, restarts 0
+[exit status 0] container state
+  PASS              the worker container is running and healthy
+  note              the worker is left RUNNING. Whether the server accepts it shows on the server: readiness reports the number of accepted workers.
+
+=== results
+  the worker host                               Passed (1 checks)
+  build                                         Passed (4 checks)
+  refusals of a wrongly shaped container        Passed (5 checks)
+  self-test as deployed                         Passed (2 checks)
+  isolate's own environment check               Passed (4 checks)
+  sandbox host suite in the container           Failed (1 of 1 checks)
+  every privilege of the shape is needed        Not run
+  connected to a server                         Passed (4 checks)
+
+evidence file: /home/securec/src/docs/evidence/deployment/worker-validation-20261201T082641Z.txt

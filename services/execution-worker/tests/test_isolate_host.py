@@ -777,12 +777,15 @@ def test_12_cancelling_stops_a_running_program_and_all_its_children(sandbox, box
 def test_12_cancelling_during_compilation_stops_the_compiler(sandbox, box_root) -> None:
     slot = 3
     slow = job(SLOW_TO_COMPILE, [""], kind="COMPILE", max_source_bytes=256 * 1024)
-    # Control: left alone, this compile runs to its end and takes well over the half second after which the
-    # cancellation below arrives. So a "cancelled" result below is the cancellation's doing.
+    # Control: left alone, this compile runs to its end and takes clearly longer than the half second after
+    # which the cancellation below arrives. So a "cancelled" result below is the cancellation's doing.
+    # The bound is one and a half times that delay. It was 1.0 s, which the compile only just reached on a
+    # faster machine (0.97 to 1.00 s in the worker container), so the control failed there for no reason
+    # that had to do with the sandbox.
     started = time.monotonic()
     alone = process_job(sandbox, slot, slow)
     undisturbed = time.monotonic() - started
-    assert alone["compile"]["outcome"] == base.COMPILE_WARNINGS and undisturbed > 1.0, (alone["compile"]["outcome"], undisturbed)
+    assert alone["compile"]["outcome"] == base.COMPILE_WARNINGS and undisturbed > 0.75, (alone["compile"]["outcome"], undisturbed)
 
     started = time.monotonic()
     result = process_job(sandbox, slot, slow, lambda: True)  # the request is there from the first poll, half a second in

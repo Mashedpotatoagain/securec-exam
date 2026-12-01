@@ -144,6 +144,14 @@ class Worker:
                 log.warning("could not report the failed self-test: %s", exc)
             log.error("this worker will not accept jobs because its sandbox self-test failed")
             return 2
+        # Tell the server who this worker is before asking it for work. The server gives jobs
+        # only to a worker whose heartbeat it has seen (in production: an isolating sandbox and a
+        # passed self-test). A claim sent first was refused with 403 and logged as a failure at
+        # every start, which read like a fault.
+        try:
+            self.client.heartbeat(self.sandbox.info.name, self.selftest_passed, self._info())
+        except Exception as exc:
+            log.warning("first heartbeat failed: %s (it is sent again shortly)", exc)
         threads = [threading.Thread(target=self._heartbeat_loop, name="heartbeat", daemon=True)]
         threads += [
             threading.Thread(target=self._slot_loop, args=(slot,), name=f"slot-{slot}", daemon=True)

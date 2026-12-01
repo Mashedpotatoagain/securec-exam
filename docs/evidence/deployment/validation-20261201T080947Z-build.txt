@@ -1,0 +1,228 @@
+ Image securec/backend:0.1.0 Building 
+ Image securec/admin-web:0.1.0 Building 
+ Image securec/backend:0.1.0 Building 
+ Image securec/backend:0.1.0 Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.89kB done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from backend.Dockerfile
+#2 transferring dockerfile: 1.80kB done
+#2 DONE 0.0s
+
+#3 [admin-web internal] load build definition from admin-web.Dockerfile
+#3 transferring dockerfile: 2.15kB done
+#3 DONE 0.0s
+
+#4 [admin-web internal] load metadata for docker.io/library/nginx:1.30-alpine
+#4 DONE 0.0s
+
+#5 [scheduler internal] load metadata for docker.io/library/python:3.13-slim-bookworm
+#5 DONE 1.7s
+
+#6 [api internal] load .dockerignore
+#6 transferring context: 1.51kB done
+#6 DONE 0.0s
+
+#7 [api internal] load build context
+#7 transferring context: 643.05kB 0.0s done
+#7 DONE 0.0s
+
+#8 [scheduler 1/9] FROM docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+#8 resolve docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 0.0s done
+#8 DONE 0.0s
+
+#9 [scheduler 4/9] COPY services/backend/requirements.txt ./requirements.txt
+#9 CACHED
+
+#10 [scheduler 2/9] RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin securec
+#10 CACHED
+
+#11 [scheduler 3/9] WORKDIR /app
+#11 CACHED
+
+#12 [scheduler 5/9] RUN pip install -r requirements.txt
+#12 CACHED
+
+#13 [api 6/9] COPY services/backend/app ./app
+#13 DONE 0.1s
+
+#14 [scheduler 7/9] COPY services/backend/migrations ./migrations
+#14 DONE 0.0s
+
+#15 [scheduler 8/9] COPY services/backend/alembic.ini ./alembic.ini
+#15 DONE 0.0s
+
+#16 [internal 9/9] COPY sample-data ./sample-data
+#16 DONE 0.0s
+
+#17 [scheduler] exporting to image
+#17 exporting layers 0.1s done
+#17 exporting manifest sha256:ccab345434779e72286708f73bb6a3cae9ed8ab255ebe62706e96856840d3fbf done
+#17 exporting config sha256:a1f2ca13ffc8aaca78688906fbc0543eec4036f24cf13ef491096f728190a73b done
+#17 exporting attestation manifest sha256:2395303231f38c0c6810ce15af5da0b1196cd30790eb7e826d73191bf2c62987 0.0s done
+#17 exporting manifest list sha256:aeca234477b1591155eba9ca93392c25edbb5eb66df9d5f443aa23ae14932d1b done
+#17 naming to docker.io/securec/backend:0.1.0 done
+#17 unpacking to docker.io/securec/backend:0.1.0 0.0s done
+#17 DONE 0.2s
+
+#18 [internal] exporting to image
+#18 exporting layers 0.1s done
+#18 exporting manifest sha256:171a78b86721f655eb6b34d4f139079c04ae44f3f040dc89e57cc4c940a9d1a3 0.0s done
+#18 exporting config sha256:e97b17d2b2818c062ab9f822002b70021b431a8c4ea20266ea7a45d879a7715c 0.0s done
+#18 exporting attestation manifest sha256:ea975dfa2ca7bf8e168304b3d8e81b7a6a1ab065359221430bf1e86f374dabba 0.0s done
+#18 exporting manifest list sha256:fcda319244347588a0ef06ef32c93871b12ac12ee7b9ad6e5c464772a438ba55 done
+#18 naming to docker.io/securec/backend:0.1.0 done
+#18 unpacking to docker.io/securec/backend:0.1.0 0.0s done
+#18 DONE 0.2s
+
+#19 [api] exporting to image
+#19 exporting layers 0.1s done
+#19 exporting manifest sha256:afd71df8610b2edfa4ad288a770faa5deeceb83a9ea3e44d4f0582e4eb070fe7 0.0s done
+#19 exporting config sha256:0bec954335f4f025284cf5d027e1edd95353c64f8db1641cea58b71568d1deed 0.0s done
+#19 exporting attestation manifest sha256:d76438c7dfd5c0b932531fab8564df05e4201a546d6dbbd86d121053e108ac52 0.0s done
+#19 exporting manifest list sha256:fab90298cedc7ca39c2c5a26d8a793b99bbc074f4ea03e8f12f602a62370d3aa done
+#19 naming to docker.io/securec/backend:0.1.0 done
+#19 unpacking to docker.io/securec/backend:0.1.0 0.0s done
+#19 DONE 0.2s
+
+#20 [internal] resolving provenance for metadata file
+#20 DONE 0.0s
+
+#21 [scheduler] resolving provenance for metadata file
+#21 DONE 0.0s
+
+#22 [api] resolving provenance for metadata file
+#22 DONE 0.0s
+
+#23 [admin-web internal] load metadata for docker.io/library/node:24-bookworm-slim
+#23 DONE 3.0s
+
+#6 [admin-web internal] load .dockerignore
+#6 CACHED
+
+#24 [admin-web stage-1 1/3] FROM docker.io/library/nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+#24 resolve docker.io/library/nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 done
+#24 DONE 0.0s
+
+#25 [admin-web internal] load build context
+#25 transferring context: 984.41kB 0.0s done
+#25 DONE 0.0s
+
+#26 [admin-web build 1/8] FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+#26 resolve docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f done
+#26 sha256:f9db264c01c1854c1f463815cb6377a454fdce5ef506777bca08f22e572b8914 0B / 446B 0.2s
+#26 sha256:c7862c65d490aa90c80014fb8afe6066df74cdc29d11e40719be50007544a459 0B / 1.71MB 0.2s
+#26 sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 0B / 51.27MB 0.2s
+#26 sha256:6eea7ad2630a50dadd2a15ab97fd309b361344b4ded59f28f811551626d52b45 0B / 3.31kB 0.2s
+#26 sha256:f9db264c01c1854c1f463815cb6377a454fdce5ef506777bca08f22e572b8914 446B / 446B 0.3s done
+#26 sha256:c7862c65d490aa90c80014fb8afe6066df74cdc29d11e40719be50007544a459 1.05MB / 1.71MB 0.9s
+#26 sha256:c7862c65d490aa90c80014fb8afe6066df74cdc29d11e40719be50007544a459 1.71MB / 1.71MB 0.9s done
+#26 sha256:6eea7ad2630a50dadd2a15ab97fd309b361344b4ded59f28f811551626d52b45 3.31kB / 3.31kB 1.0s done
+#26 sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 11.53MB / 51.27MB 1.2s
+#26 extracting sha256:6eea7ad2630a50dadd2a15ab97fd309b361344b4ded59f28f811551626d52b45 done
+#26 sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 22.02MB / 51.27MB 1.4s
+#26 sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 32.51MB / 51.27MB 1.5s
+#26 sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 44.04MB / 51.27MB 1.7s
+#26 sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 51.27MB / 51.27MB 1.8s
+#26 sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 51.27MB / 51.27MB 2.0s done
+#26 extracting sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8
+#26 extracting sha256:6cf912a7a325f565f74ae60cf0dd02d2750fddb4a1a1f47114ae7988a8f41eb8 0.8s done
+#26 DONE 2.8s
+
+#26 [admin-web build 1/8] FROM docker.io/library/node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+#26 extracting sha256:c7862c65d490aa90c80014fb8afe6066df74cdc29d11e40719be50007544a459 0.0s done
+#26 extracting sha256:f9db264c01c1854c1f463815cb6377a454fdce5ef506777bca08f22e572b8914 done
+#26 DONE 2.8s
+
+#27 [admin-web build 2/8] WORKDIR /repo
+#27 DONE 0.8s
+
+#28 [admin-web build 3/8] COPY package.json package-lock.json ./
+#28 DONE 0.0s
+
+#29 [admin-web build 4/8] COPY apps/student-desktop/package.json ./apps/student-desktop/package.json
+#29 DONE 0.0s
+
+#30 [admin-web build 5/8] COPY packages ./packages
+#30 DONE 0.0s
+
+#31 [admin-web build 6/8] COPY apps/admin-web ./apps/admin-web
+#31 DONE 0.0s
+
+#32 [admin-web build 7/8] RUN npm ci --no-audit --no-fund --include-workspace-root       --workspace @securec/admin-web       --workspace @securec/shared-types       --workspace @securec/shared-validation
+#32 3.684 
+#32 3.684 added 141 packages in 3s
+#32 3.685 npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+#32 3.685 npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+#32 3.685 npm warn install-scripts
+#32 3.685 npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+#32 3.686 npm notice
+#32 3.686 npm notice New major version of npm available! 11.21.3 -> 12.2.3
+#32 3.686 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+#32 3.686 npm notice To update run: npm install -g npm@12.2.3
+#32 3.686 npm notice
+#32 DONE 5.9s
+
+#33 [admin-web build 8/8] RUN npm run build -w @securec/admin-web
+#33 0.239 
+#33 0.239 > @securec/admin-web@0.1.0 build
+#33 0.239 > tsc --noEmit -p tsconfig.json && vite build
+#33 0.239 
+#33 0.916 vite v8.3.8 building client environment for production...
+#33 0.936 transforming...
+#33 1.118 ✓ 137 modules transformed.
+#33 1.169 rendering chunks...
+#33 1.249 computing gzip size...
+#33 1.254 dist/index.html                              1.58 kB │ gzip:  0.80 kB
+#33 1.254 dist/assets/index-B_CmLIZB.css              29.99 kB │ gzip:  6.58 kB
+#33 1.254 dist/assets/AuditTab-CSf3bbZK.js             1.04 kB │ gzip:  0.60 kB
+#33 1.254 dist/assets/AdminLayout-CK07cF_H.js          1.11 kB │ gzip:  0.58 kB
+#33 1.254 dist/assets/StudentPicker-C4wHSgRJ.js        1.33 kB │ gzip:  0.75 kB
+#33 1.254 dist/assets/CodeView-DHitstF8.js             1.89 kB │ gzip:  0.95 kB
+#33 1.254 dist/assets/AuditTable-DZtNI843.js           2.04 kB │ gzip:  0.71 kB
+#33 1.254 dist/assets/AuditLogPage-BGNN6Ezi.js         2.28 kB │ gzip:  1.17 kB
+#33 1.254 dist/assets/ExamLayout-ByTpl_T4.js           2.96 kB │ gzip:  1.37 kB
+#33 1.254 dist/assets/SystemPage-WyAwCnUm.js           3.77 kB │ gzip:  1.53 kB
+#33 1.254 dist/assets/SettingsPage-KHvHPD42.js         5.35 kB │ gzip:  2.28 kB
+#33 1.254 dist/assets/CoursesPage-DO4nnlxz.js          5.56 kB │ gzip:  2.11 kB
+#33 1.254 dist/assets/ExtensionsTab-CAr0GzgD.js        6.37 kB │ gzip:  2.28 kB
+#33 1.254 dist/assets/StaffTab-BV6cQR8_.js             6.40 kB │ gzip:  2.59 kB
+#33 1.254 dist/assets/SimilarityTab-BoPY34_P.js        7.62 kB │ gzip:  2.85 kB
+#33 1.254 dist/assets/UsersPage-BVvLVVuk.js            9.65 kB │ gzip:  3.49 kB
+#33 1.254 dist/assets/IncidentsTab-CDNL_Gzz.js        10.36 kB │ gzip:  3.75 kB
+#33 1.254 dist/assets/SetupTab-BsYQcS3N.js            11.22 kB │ gzip:  3.98 kB
+#33 1.254 dist/assets/PolicyTab-CR5iKf0j.js           11.44 kB │ gzip:  4.42 kB
+#33 1.254 dist/assets/SubmissionsTab-CpV08jUm.js      12.81 kB │ gzip:  4.47 kB
+#33 1.254 dist/assets/RosterTab-DTNHMphn.js           14.12 kB │ gzip:  4.81 kB
+#33 1.254 dist/assets/QuestionsTab-B19tCVw0.js        17.49 kB │ gzip:  5.64 kB
+#33 1.254 dist/assets/StudentDetailPage-CgPCzGud.js   20.91 kB │ gzip:  5.90 kB
+#33 1.254 dist/assets/MonitorTab-BycnF8yj.js          22.83 kB │ gzip:  7.37 kB
+#33 1.254 dist/assets/api-CPNB6YPM.js                 74.28 kB │ gzip: 25.94 kB
+#33 1.254 dist/assets/index-Dnjm-Weg.js              278.37 kB │ gzip: 87.34 kB
+#33 1.254 
+#33 1.256 ✓ built in 338ms
+#33 DONE 1.3s
+
+#34 [admin-web stage-1 2/3] COPY infrastructure/nginx/admin-static.conf /etc/nginx/conf.d/default.conf
+#34 CACHED
+
+#35 [admin-web stage-1 3/3] COPY --from=build /repo/apps/admin-web/dist /usr/share/nginx/html
+#35 DONE 0.0s
+
+#36 [admin-web] exporting to image
+#36 exporting layers 0.0s done
+#36 exporting manifest sha256:787e3a025aff75cc144f63de0a76be4d10f6047e1f1e4282e78b511ece546707 done
+#36 exporting config sha256:7514f6a215960eb2e0b26d96313b7b34e7a17dacc93d54fbd36ec246d874c843 done
+#36 exporting attestation manifest sha256:e5fea52ed438fafd051e7529e7ad2e9bf16a66ddcadea1214aecb21aac297d2a done
+#36 exporting manifest list sha256:6cce39f0bc677a3b4e9789b1054704e3f9c5e697ad422f9d7d236c22993acc51 done
+#36 naming to docker.io/securec/admin-web:0.1.0 done
+#36 unpacking to docker.io/securec/admin-web:0.1.0 0.0s done
+#36 DONE 0.1s
+
+#37 [admin-web] resolving provenance for metadata file
+#37 DONE 0.0s
+ Image securec/admin-web:0.1.0 Built 
+ Image securec/backend:0.1.0 Built 
+ Image securec/backend:0.1.0 Built 
+ Image securec/backend:0.1.0 Built 

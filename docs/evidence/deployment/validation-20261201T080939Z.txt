@@ -1,0 +1,53 @@
+SecureC Exam deployment validation
+started (UTC): 20261201T080939Z
+project: securec-validate    steps: build start migrate health exam    destructive steps allowed: 0
+
+=== preflight: host, tools and refusals
+
+$ uname -a
+Linux securec-app 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[exit status 0] operating system
+
+$ sh -c cat\ /etc/os-release\ 2\>/dev/null\ \|\ head\ -n\ 4
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+[exit status 0] distribution
+
+$ sh -c nproc\ 2\>/dev/null\ \|\|\ echo\ unknown
+6
+[exit status 0] processors
+
+$ sh -c free\ -m\ 2\>/dev/null\ \|\|\ echo\ unknown
+               total        used        free      shared  buff/cache   available
+Mem:            7939        1031        3598          25        3645        6907
+Swap:              0           0           0
+[exit status 0] memory
+
+$ sh -c df\ -h\ /var/lib/docker\ 2\>/dev/null\ \|\|\ df\ -h\ .
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        38G  4.2G   34G  12% /
+[exit status 0] disk space for Docker
+
+$ sh -c git\ rev-parse\ HEAD\ 2\>/dev/null\;\ echo\ \"files\ changed\ since\ that\ revision:\ \$\(git\ status\ --porcelain\ 2\>/dev/null\ \|\ wc\ -l\)\"
+files changed since that revision: 0
+[exit status 0] source revision
+
+$ docker version --format client\ \{\{.Client.Version\}\}\ server\ \{\{.Server.Version\}\}
+client 29.10.1 server 29.10.1
+[exit status 0] Docker Engine
+  note              Docker: client 29.10.1 server 29.10.1
+
+$ docker compose version --short
+5.8.0
+[exit status 0] Docker Compose
+  note              Compose: 5.8.0
+
+$ sh -c stat\ -fc\ %T\ /sys/fs/cgroup\ 2\>/dev/null\ \|\|\ echo\ unknown
+cgroup2fs
+[exit status 0] cgroup version
+
+$ docker ps --all --filter label=com.docker.compose.project=securec-exam --format \{\{.Names\}\}
+
+[exit status 0] production projects on this host (expected: none)

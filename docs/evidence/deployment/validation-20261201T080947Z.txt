@@ -1,0 +1,290 @@
+SecureC Exam deployment validation
+started (UTC): 20261201T080947Z
+project: securec-validate    steps: build start migrate health exam    destructive steps allowed: 0
+
+=== preflight: host, tools and refusals
+
+$ uname -a
+Linux securec-app 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[exit status 0] operating system
+
+$ sh -c cat\ /etc/os-release\ 2\>/dev/null\ \|\ head\ -n\ 4
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+[exit status 0] distribution
+
+$ sh -c nproc\ 2\>/dev/null\ \|\|\ echo\ unknown
+6
+[exit status 0] processors
+
+$ sh -c free\ -m\ 2\>/dev/null\ \|\|\ echo\ unknown
+               total        used        free      shared  buff/cache   available
+Mem:            7939        1055        3574          25        3645        6883
+Swap:              0           0           0
+[exit status 0] memory
+
+$ sh -c df\ -h\ /var/lib/docker\ 2\>/dev/null\ \|\|\ df\ -h\ .
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        38G  4.2G   34G  12% /
+[exit status 0] disk space for Docker
+
+$ sh -c git\ rev-parse\ HEAD\ 2\>/dev/null\;\ echo\ \"files\ changed\ since\ that\ revision:\ \$\(git\ status\ --porcelain\ 2\>/dev/null\ \|\ wc\ -l\)\"
+files changed since that revision: 0
+[exit status 0] source revision
+
+$ docker version --format client\ \{\{.Client.Version\}\}\ server\ \{\{.Server.Version\}\}
+client 29.10.1 server 29.10.1
+[exit status 0] Docker Engine
+  note              Docker: client 29.10.1 server 29.10.1
+
+$ docker compose version --short
+5.8.0
+[exit status 0] Docker Compose
+  note              Compose: 5.8.0
+
+$ sh -c stat\ -fc\ %T\ /sys/fs/cgroup\ 2\>/dev/null\ \|\|\ echo\ unknown
+cgroup2fs
+[exit status 0] cgroup version
+
+$ docker ps --all --filter label=com.docker.compose.project=securec-exam --format \{\{.Names\}\}
+
+[exit status 0] production projects on this host (expected: none)
+  note              public name exam.validation.test; worker listener name exam-internal.validation.test bound to 10.0.2.15; external address 10.0.2.15
+  PASS              host accepted for a validation run
+
+=== build: Build the images
+  note              the complete build output goes to docs/evidence/deployment/validation-20261201T080947Z-build.txt
+  PASS              docker compose build (backend and portal images) in 14 s
+
+$ docker image inspect --format \{\{.Config.User\}\} securec/backend:0.1.0
+securec
+[exit status 0] the backend image runs as a non-root user
+  PASS              the backend image runs as a non-root user
+
+$ docker image inspect --format \{\{json\ .Config.Healthcheck\}\} securec/backend:0.1.0
+{"Test":["CMD-SHELL","python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).status == 200 else 1)\""],"Interval":15000000000,"Timeout":4000000000,"StartPeriod":20000000000,"Retries":4}
+[exit status 0] the backend image carries its health check
+  PASS              the backend image carries its health check
+
+$ docker run --rm --name securec-validate-import-test --network none securec/backend:0.1.0 python -m app.cli --help
+usage: python -m app.cli [-h]
+                         {migrate,create-admin,check-config,export-openapi,import-questions,seed-demo,reset-demo} ...
+
+SecureC Exam administration
+
+positional arguments:
+  {migrate,create-admin,check-config,export-openapi,import-questions,seed-demo,reset-demo}
+    migrate             Apply database migrations
+    create-admin        Create a system administrator
+    check-config        Report settings unsafe for production
+    export-openapi      Write the OpenAPI document to a file
+    import-questions    Add the questions of a paper file to an examination
+                        that has not started
+    seed-demo           Create demonstration data (demo mode only)
+    reset-demo          Wipe the database and recreate demonstration data
+
+options:
+  -h, --help            show this help message and exit
+[exit status 0] the backend image can import the application and list its commands
+  PASS              the backend image can import the application and list its commands
+
+$ docker run --rm --name securec-validate-portal-test --network none securec/admin-web:0.1.0 ls /usr/share/nginx/html
+50x.html
+assets
+favicon.svg
+index.html
+[exit status 0] the portal image contains the built portal
+  PASS              the portal image contains the built portal
+
+$ docker image ls --format \{\{.Repository\}\}:\{\{.Tag\}\}\ \{\{.Size\}\} securec/backend securec/admin-web
+docker: 'docker image ls' requires at most 1 argument
+
+Usage:  docker image ls [OPTIONS] [REPOSITORY[:TAG]]
+
+Run 'docker image ls --help' for more information
+[exit status 1] image sizes
+  note              the worker image was not built (--build-worker-image builds it without starting it)
+
+=== start: Start the required services
+  note              certificates: generated by this script (throw-away authority; says nothing about the real certificate)
+
+$ compose up -d
+ Container securec-validate-db-1 Running 
+ Container securec-validate-proxy-1 Running 
+ Container securec-validate-redis-1 Running 
+ Container securec-validate-admin-web-1 Recreate 
+ Container securec-validate-api-1 Recreate 
+ Container securec-validate-internal-1 Recreate 
+ Container securec-validate-scheduler-1 Recreate 
+ Container securec-validate-admin-web-1 Recreated 
+ Container securec-validate-scheduler-1 Recreated 
+ Container securec-validate-api-1 Recreated 
+ Container securec-validate-internal-1 Recreated 
+ Container securec-validate-admin-web-1 Starting 
+ Container securec-validate-redis-1 Waiting 
+ Container securec-validate-db-1 Waiting 
+ Container securec-validate-redis-1 Healthy 
+ Container securec-validate-db-1 Healthy 
+ Container securec-validate-scheduler-1 Starting 
+ Container securec-validate-internal-1 Starting 
+ Container securec-validate-api-1 Starting 
+ Container securec-validate-admin-web-1 Started 
+ Container securec-validate-scheduler-1 Started 
+ Container securec-validate-internal-1 Started 
+ Container securec-validate-api-1 Started 
+[exit status 0] docker compose up -d
+  PASS              docker compose up -d
+  PASS              db is running and healthy
+  PASS              redis is running and healthy
+  PASS              api is running and healthy
+  PASS              scheduler is running and healthy
+  PASS              internal is running and healthy
+  PASS              admin-web is running and healthy
+  PASS              proxy is running and healthy
+
+$ compose ps --all
+NAME                           IMAGE                     COMMAND                  SERVICE     CREATED          STATUS                   PORTS
+securec-validate-admin-web-1   securec/admin-web:0.1.0   "/docker-entrypoint.…"   admin-web   10 seconds ago   Up 7 seconds (healthy)   80/tcp, 8080/tcp
+securec-validate-api-1         securec/backend:0.1.0     "uvicorn app.main:ap…"   api         10 seconds ago   Up 7 seconds (healthy)   8000/tcp
+securec-validate-db-1          postgres:18-alpine        "docker-entrypoint.s…"   db          4 days ago       Up 4 days (healthy)      5432/tcp
+securec-validate-internal-1    securec/backend:0.1.0     "uvicorn app.interna…"   internal    10 seconds ago   Up 7 seconds (healthy)   8000/tcp
+securec-validate-proxy-1       nginx:1.30-alpine         "/docker-entrypoint.…"   proxy       4 days ago       Up 4 days (healthy)      0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 10.0.2.15:8443->8443/tcp
+securec-validate-redis-1       redis:8-alpine            "docker-entrypoint.s…"   redis       4 days ago       Up 4 days (healthy)      6379/tcp
+securec-validate-scheduler-1   securec/backend:0.1.0     "uvicorn app.main:ap…"   scheduler   10 seconds ago   Up 7 seconds (healthy)   8000/tcp
+[exit status 0] container states
+
+$ compose exec -T proxy nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+[exit status 0] the proxy accepts its configuration inside the stack
+  PASS              the proxy accepts its configuration inside the stack
+
+$ sh -c docker\ compose\ -p\ \'securec-validate\'\ --env-file\ \'/home/securec/src/.env.securec-validate\'\ -f\ \'infrastructure/deployment/docker-compose.prod.yml\'\ ps\ --services\ --status\ running\ \|\ sort\ \|\ tr\ \'\\n\'\ \'\ \'\ \|\ sed\ \'s/\ \$//\'
+admin-web api db internal proxy redis scheduler
+[exit status 0] exactly the seven services run; none of them is a worker
+  PASS              exactly the seven services run; none of them is a worker
+
+=== migrate: Apply database migrations
+
+$ compose exec -T api python -m app.cli migrate
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 0001 -> 0002, remember the retry key of a token renewal
+Database is at the latest revision.
+[exit status 0] python -m app.cli migrate
+  PASS              python -m app.cli migrate
+
+$ compose exec -T api python -m app.cli migrate
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+Database is at the latest revision.
+[exit status 0] a second run changes nothing and succeeds
+  PASS              a second run changes nothing and succeeds
+  PASS              schema revision recorded: 0002
+  PASS              the three append-only triggers exist: audit_logs_append_only,incident_reviews_no_update,security_events_no_update
+
+$ compose exec -T db psql --username securec --dbname securec --tuples-only --no-align --command SELECT\ count\(\*\)\ FROM\ roles
+5
+[exit status 0] the roles table was filled
+  PASS              the roles table was filled
+
+=== health: Verify all health checks
+  PASS              container health check of db: healthy
+  PASS              container health check of redis: healthy
+  PASS              container health check of api: healthy
+  PASS              container health check of scheduler: healthy
+  PASS              container health check of internal: healthy
+  PASS              container health check of admin-web: healthy
+  PASS              container health check of proxy: healthy
+
+$ pcurl https://exam.validation.test/api/v1/health
+{"data":{"service":"securec-exam","status":"ok","version":"0.1.0","institution":"Deployment Validation","min_client_version":"0.1.0","server_time":"2026-12-01T08:10:17.231058Z"}}
+[exit status 0] liveness through the proxy
+  PASS              liveness through the proxy
+
+$ pcurl https://exam.validation.test/api/v1/health/ready --output /dev/null --write-out %\{http_code\}
+200
+[exit status 0] readiness through the proxy
+  PASS              readiness through the proxy (HTTP 200)
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+{"data":{"ready":true,"checks":{"database":"ok","redis":"ok","execution_workers":"ok"},"workers":1,"server_time":"2026-12-01T08:10:17.280781Z"}}
+[exit status 0] readiness reports the database
+  PASS              readiness reports the database
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+{"data":{"ready":true,"checks":{"database":"ok","redis":"ok","execution_workers":"ok"},"workers":1,"server_time":"2026-12-01T08:10:17.303807Z"}}
+[exit status 0] readiness reports Redis
+  PASS              readiness reports Redis
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+{"data":{"ready":true,"checks":{"database":"ok","redis":"ok","execution_workers":"ok"},"workers":1,"server_time":"2026-12-01T08:10:17.329525Z"}}
+[exit status 0] readiness reports that no execution worker is connected (none was started)
+  FAIL              readiness reports that no execution worker is connected (none was started) (exit status 0; no output matching: "execution_workers" *: *"none-connected")
+
+$ icurl https://exam-internal.validation.test:8443/internal/health
+{"status":"ok"}
+[exit status 0] worker listener: liveness of the internal API
+  PASS              worker listener: liveness of the internal API
+
+$ compose exec -T api python -m app.cli check-config
+Environment: production
+This configuration is acceptable for production.
+[exit status 0] the configuration check accepts the running configuration
+  PASS              the configuration check accepts the running configuration
+
+=== exam: A synthetic examination: staff and student sign-in through the proxy, and a compile-and-run job
+  note              certificates: generated by this script (throw-away authority; says nothing about the real certificate)
+  note              reusing the synthetic examination of an earlier run (.env.securec-validate.exam.json)
+
+$ python3 scripts/deploy/synthetic_exam.py signin --state /home/securec/src/.env.securec-validate.exam.json
+ok: staff sign-in: instructor-e51080@validation.test; the examination is PUBLISHED
+FAILED: POST /auth/student/credential-login -> HTTP 403 (CREDENTIAL_ALREADY_USED: This examination credential has already been used on another device. Ask an invigilator to issue a new one.)
+[exit status 1] staff and student sign-in
+  PASS              a staff account signs in through the proxy
+  FAIL              not every synthetic student could sign in
+  FAIL              a wrong credential was not refused
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+{"data":{"ready":true,"checks":{"database":"ok","redis":"ok","execution_workers":"ok"},"workers":1,"server_time":"2026-12-01T08:10:18.839682Z"}}
+[exit status 0] accepted execution workers, as readiness reports them
+  note              1 accepted execution worker(s) connected: running real jobs
+
+$ python3 scripts/deploy/synthetic_exam.py run-job --state /home/securec/src/.env.securec-validate.exam.json --timeout 240
+ok: examination 9053f5ee-17d1-403b-a0e0-ad12412ef036 made for this job run
+ok: student C9EA49001 joined, passed the preflight report and is writing the examination
+job [correct program]: status COMPLETED; compile SUCCESS; results: SUCCESS passed=True cpu=2ms
+ok: the correct program compiled, ran in the sandbox and printed '3\n'
+job [program that does not compile]: status COMPLETED; compile ERROR; results: none
+ok: the broken program was reported as a compile error, with the compiler's diagnostics
+job [program that never ends]: status COMPLETED; compile SUCCESS; results: TIME_LIMIT_EXCEEDED passed=False cpu=2601ms
+ok: the endless program was stopped at its time limit
+[exit status 0] one student compiles and runs three programs through the proxy
+  PASS              a correct program was compiled and run by the worker and passed the sample test
+  PASS              a program that does not compile comes back with the compiler's diagnostics
+  PASS              a program that never ends is stopped at its time limit
+  note              sign-in details for a person at a second computer: .env.securec-validate.exam.json on this host (mode 600; never copy it into the repository)
+
+=== results
+  1  Validate Compose configuration               Not run
+  2  Build the images                             Passed (5 checks)
+  3  Start the required services                  Passed (10 checks)
+  4  Apply database migrations                    Passed (5 checks)
+  5  Verify all health checks                     Failed (1 of 14 checks)
+  6  Verify reverse proxy routing                 Not run
+  7  Verify WebSocket forwarding                  Not run
+  8  Verify TLS configuration                     Not run
+  9  Verify private network isolation             Not run
+ 10  Verify production configuration validation   Not run
+ 11  Verify execution-worker isolation            Not run (never part of this script: run the worker self-test on the worker VM)
+ 12  Verify persistent storage                    Not run
+ 13  Verify service restart behaviour             Not run
+ 14  Verify database backup and restoration       Not run
+ 15  Verify operation from a second computer      Not run (a person does it; the checklist is in the 'second' step above)
+  -  extra: nginx -t on the three nginx files     Not run
+  -  extra: scale the API to 2, 4 and back to 1   Not run
+  -  extra: synthetic examination, sign-in, job    Failed (2 of 6 checks)
+
+evidence file: /home/securec/src/docs/evidence/deployment/validation-20261201T080947Z.txt

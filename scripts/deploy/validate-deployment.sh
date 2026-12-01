@@ -306,6 +306,10 @@ stack_is_up() {
 
 need_stack() {
   if stack_is_up; then
+    # Every step that talks to the stack needs to know which authority signed its certificates.
+    # Only the 'start' step used to find that out, so a run of single steps ('--only health')
+    # failed at the first request with a certificate error that had nothing to do with the stack.
+    ensure_certificates || return 1
     return 0
   fi
   not_run "the stack is not running (run the 'start' step first)"
@@ -722,8 +726,10 @@ step_health() {
   expect_http "readiness through the proxy" 200 pcurl "https://${PUBLIC_HOST}/api/v1/health/ready"
   expect_output "readiness reports the database" '"database" *: *"ok"' pcurl "https://${PUBLIC_HOST}/api/v1/health/ready"
   expect_output "readiness reports Redis" '"redis" *: *"ok"' pcurl "https://${PUBLIC_HOST}/api/v1/health/ready"
-  expect_output "readiness reports that no execution worker is connected (none was started)" \
-    '"execution_workers" *: *"none-connected"' pcurl "https://${PUBLIC_HOST}/api/v1/health/ready"
+  # This script starts no worker. One validated on its own machine (validate-worker.sh) may have
+  # been connected since; readiness then says so, and that is not a failure of the stack.
+  expect_output "readiness reports the execution workers truthfully (none connected, or the connected ones)" \
+    '"execution_workers" *: *"(none-connected|ok)"' pcurl "https://${PUBLIC_HOST}/api/v1/health/ready"
   expect_output "worker listener: liveness of the internal API" '"status" *: *"ok"' \
     icurl "https://${INTERNAL_HOST}:8443/internal/health"
   expect_output "the configuration check accepts the running configuration" 'acceptable for production' \

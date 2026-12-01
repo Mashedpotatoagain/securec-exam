@@ -1,0 +1,52 @@
+SecureC Exam execution worker: container validation
+started (UTC): 20261201T083021Z
+project: securec-validate-worker    steps: build suite
+source tree (git write-tree, given by the caller): 623004f2ae6bb0316a09b155d103ca0ed611d956
+
+=== build: Build the worker image and its validation variant
+  note              the complete build output goes to docs/evidence/deployment/worker-validation-20261201T083021Z-build.txt
+  PASS              the deployed image builds (securec/worker:0.1.0)
+  PASS              the validation image builds (securec/worker-validation:0.1.0: the deployed image plus pytest and the worker's tests)
+
+$ docker image inspect --format securec/worker:0.1.0\ \{\{.Id\}\}\ created\ \{\{.Created\}\} securec/worker:0.1.0
+securec/worker:0.1.0 sha256:3d4d14741ee00aca995c3ac570d117b4d76054ce007e160f13f7cd437152a677 created 2026-12-01T08:26:44.296982087Z
+[exit status 0] identifier of the deployed image
+
+$ docker image inspect --format securec/worker-validation:0.1.0\ \{\{.Id\}\}\ created\ \{\{.Created\}\} securec/worker-validation:0.1.0
+securec/worker-validation:0.1.0 sha256:ee0914c15fb68a9f41cc87e498da494ea49bb63693c106942d886354e23f4754 created 2026-12-01T08:30:23.507553666Z
+[exit status 0] identifier of the validation image
+
+$ docker run --rm --entrypoint /usr/local/bin/isolate securec/worker:0.1.0 --version
+The process isolator 2.7
+(c) 2012--2026 Martin Mares and Bernard Blackham
+Built on 2026-11-26 from Git commit v2.7
+[exit status 0] isolate in the image
+  PASS              the image carries isolate 2.7, built from the pinned commit
+
+$ docker run --rm --entrypoint /opt/venv/bin/python securec/worker:0.1.0 -c import\ pytest
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'pytest'
+[exit status 1] the deployed image has no test runner
+  PASS              the deployed image carries no pytest and no tests
+
+=== suite: The sandbox host suite inside the validation image, shaped as deployed
+
+$ as_deployed securec/worker-validation:0.1.0 host-suite -rs
+...............................................                          [100%]
+47 passed in 38.09s
+[exit status 0] pytest tests/test_isolate_host.py (SECUREC_REQUIRE_ISOLATE_HOST=1)
+  note              pytest: 47 passed in 38.09s
+  PASS              the host suite passed in the container (47 passed in 38.09s)
+
+=== results
+  the worker host                               Not run
+  build                                         Passed (4 checks)
+  refusals of a wrongly shaped container        Not run
+  self-test as deployed                         Not run
+  isolate's own environment check               Not run
+  sandbox host suite in the container           Passed (1 checks)
+  every privilege of the shape is needed        Not run
+  connected to a server                         Not run
+
+evidence file: /home/securec/src/docs/evidence/deployment/worker-validation-20261201T083021Z.txt

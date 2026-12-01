@@ -1,0 +1,196 @@
+SecureC Exam deployment validation
+started (UTC): 20261201T082149Z
+project: securec-validate    steps: health exam    destructive steps allowed: 0
+
+=== preflight: host, tools and refusals
+
+$ uname -a
+Linux securec-app 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[exit status 0] operating system
+
+$ sh -c cat\ /etc/os-release\ 2\>/dev/null\ \|\ head\ -n\ 4
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+[exit status 0] distribution
+
+$ sh -c nproc\ 2\>/dev/null\ \|\|\ echo\ unknown
+6
+[exit status 0] processors
+
+$ sh -c free\ -m\ 2\>/dev/null\ \|\|\ echo\ unknown
+               total        used        free      shared  buff/cache   available
+Mem:            7939        1069        3144          25        4061        6869
+Swap:              0           0           0
+[exit status 0] memory
+
+$ sh -c df\ -h\ /var/lib/docker\ 2\>/dev/null\ \|\|\ df\ -h\ .
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        38G  4.6G   34G  13% /
+[exit status 0] disk space for Docker
+
+$ sh -c git\ rev-parse\ HEAD\ 2\>/dev/null\;\ echo\ \"files\ changed\ since\ that\ revision:\ \$\(git\ status\ --porcelain\ 2\>/dev/null\ \|\ wc\ -l\)\"
+files changed since that revision: 0
+[exit status 0] source revision
+
+$ docker version --format client\ \{\{.Client.Version\}\}\ server\ \{\{.Server.Version\}\}
+client 29.10.1 server 29.10.1
+[exit status 0] Docker Engine
+  note              Docker: client 29.10.1 server 29.10.1
+
+$ docker compose version --short
+5.8.0
+[exit status 0] Docker Compose
+  note              Compose: 5.8.0
+
+$ sh -c stat\ -fc\ %T\ /sys/fs/cgroup\ 2\>/dev/null\ \|\|\ echo\ unknown
+cgroup2fs
+[exit status 0] cgroup version
+
+$ docker ps --all --filter label=com.docker.compose.project=securec-exam --format \{\{.Names\}\}
+
+[exit status 0] production projects on this host (expected: none)
+  note              public name exam.validation.test; worker listener name exam-internal.validation.test bound to 10.0.2.15; external address 10.0.2.15
+  PASS              host accepted for a validation run
+
+=== health: Verify all health checks
+  PASS              container health check of db: healthy
+  PASS              container health check of redis: healthy
+  PASS              container health check of api: healthy
+  PASS              container health check of scheduler: healthy
+  PASS              container health check of internal: healthy
+  PASS              container health check of admin-web: healthy
+  PASS              container health check of proxy: healthy
+
+$ pcurl https://exam.validation.test/api/v1/health
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+[exit status 60] liveness through the proxy
+  FAIL              liveness through the proxy (exit status 60; no output matching: "status" *: *"ok")
+
+$ pcurl https://exam.validation.test/api/v1/health/ready --output /dev/null --write-out %\{http_code\}
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+000
+[exit status 60] readiness through the proxy
+  FAIL              readiness through the proxy: expected HTTP 200, got 'curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+000'
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+[exit status 60] readiness reports the database
+  FAIL              readiness reports the database (exit status 60; no output matching: "database" *: *"ok")
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+[exit status 60] readiness reports Redis
+  FAIL              readiness reports Redis (exit status 60; no output matching: "redis" *: *"ok")
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+[exit status 60] readiness reports the execution workers truthfully (none connected, or the connected ones)
+  FAIL              readiness reports the execution workers truthfully (none connected, or the connected ones) (exit status 60; no output matching: "execution_workers" *: *"(none-connected|ok)")
+
+$ icurl https://exam-internal.validation.test:8443/internal/health
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+[exit status 60] worker listener: liveness of the internal API
+  FAIL              worker listener: liveness of the internal API (exit status 60; no output matching: "status" *: *"ok")
+
+$ compose exec -T api python -m app.cli check-config
+Environment: production
+This configuration is acceptable for production.
+[exit status 0] the configuration check accepts the running configuration
+  PASS              the configuration check accepts the running configuration
+
+=== exam: A synthetic examination: staff and student sign-in through the proxy, and a compile-and-run job
+  note              certificates: generated by this script (throw-away authority; says nothing about the real certificate)
+  note              reusing the synthetic examination of an earlier run (.env.securec-validate.exam.json)
+
+$ python3 scripts/deploy/synthetic_exam.py signin --state /home/securec/src/.env.securec-validate.exam.json
+ok: staff sign-in: instructor-e51080@validation.test; the examination is PUBLISHED
+ok: new credentials issued for 3 student(s) whose earlier ones were bound to a device of an earlier run
+ok: student sign-in: E23241001 (Synthetic Student E23241 001)
+ok: student sign-in: E23241002 (Synthetic Student E23241 002)
+ok: student sign-in: E23241003 (Synthetic Student E23241 003)
+ok: a credential already used on one device is refused on another (HTTP 403 (CREDENTIAL_ALREADY_USED: This examination credential has already been used on another device. Ask an invigilator to issue a new one.))
+ok: a wrong credential is refused (HTTP 401 (INVALID_CREDENTIALS: Incorrect identifier or examination credential))
+[exit status 0] staff and student sign-in
+  PASS              a staff account signs in through the proxy
+  PASS              three synthetic students sign in with their examination credentials
+  PASS              a wrong credential is refused
+
+$ pcurl https://exam.validation.test/api/v1/health/ready
+{"data":{"ready":true,"checks":{"database":"ok","redis":"ok","execution_workers":"ok"},"workers":1,"server_time":"2026-12-01T08:21:52.529399Z"}}
+[exit status 0] accepted execution workers, as readiness reports them
+  note              1 accepted execution worker(s) connected: running real jobs
+
+$ python3 scripts/deploy/synthetic_exam.py run-job --state /home/securec/src/.env.securec-validate.exam.json --timeout 240
+ok: examination 7c28f808-0d2e-4456-a778-0312926e81c1 made for this job run
+ok: student 4EC6DE001 joined, passed the preflight report and is writing the examination
+job [correct program]: status COMPLETED; compile SUCCESS; results: SUCCESS passed=True cpu=2ms
+ok: the correct program compiled, ran in the sandbox and printed '3\n'
+job [program that does not compile]: status COMPLETED; compile ERROR; results: none
+ok: the broken program was reported as a compile error, with the compiler's diagnostics
+job [program that never ends]: status COMPLETED; compile SUCCESS; results: TIME_LIMIT_EXCEEDED passed=False cpu=2600ms
+ok: the endless program was stopped at its time limit
+[exit status 0] one student compiles and runs three programs through the proxy
+  PASS              a correct program was compiled and run by the worker and passed the sample test
+  PASS              a program that does not compile comes back with the compiler's diagnostics
+  PASS              a program that never ends is stopped at its time limit
+  note              sign-in details for a person at a second computer: .env.securec-validate.exam.json on this host (mode 600; never copy it into the repository)
+
+=== results
+  1  Validate Compose configuration               Not run
+  2  Build the images                             Not run
+  3  Start the required services                  Not run
+  4  Apply database migrations                    Not run
+  5  Verify all health checks                     Failed (6 of 14 checks)
+  6  Verify reverse proxy routing                 Not run
+  7  Verify WebSocket forwarding                  Not run
+  8  Verify TLS configuration                     Not run
+  9  Verify private network isolation             Not run
+ 10  Verify production configuration validation   Not run
+ 11  Verify execution-worker isolation            Not run (never part of this script: run the worker self-test on the worker VM)
+ 12  Verify persistent storage                    Not run
+ 13  Verify service restart behaviour             Not run
+ 14  Verify database backup and restoration       Not run
+ 15  Verify operation from a second computer      Not run (a person does it; the checklist is in the 'second' step above)
+  -  extra: nginx -t on the three nginx files     Not run
+  -  extra: scale the API to 2, 4 and back to 1   Not run
+  -  extra: synthetic examination, sign-in, job    Passed (6 checks)
+
+evidence file: /home/securec/src/docs/evidence/deployment/validation-20261201T082149Z.txt

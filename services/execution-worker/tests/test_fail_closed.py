@@ -275,12 +275,15 @@ class Server:
         self.heartbeats: list[tuple[str, bool, dict]] = []
         self.claims = 0
         self.worker: Worker | None = None
+        self.order: list[str] = []
 
     def heartbeat(self, sandbox: str, selftest_passed: bool, info: dict) -> None:
         self.heartbeats.append((sandbox, selftest_passed, info))
+        self.order.append("heartbeat")
 
     def claim(self, wait_seconds: float):
         self.claims += 1
+        self.order.append("claim")
         if self.worker is not None:
             self.worker.stop_event.set()
         return None
@@ -410,6 +413,16 @@ def test_the_unreported_worker_state_is_not_accepted() -> None:
 
 
 # ----- start-up order -----------------------------------------------------------
+
+
+def test_a_healthy_worker_introduces_itself_before_it_asks_for_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The server refuses a claim from a worker it has not heard from, so the heartbeat goes first."""
+    monkeypatch.setattr(selftest, "run_probes", lambda *a, **k: [selftest.ProbeResult("hello", False, True, "ok")])
+    server = Server()
+    worker = _worker(Sandbox(), server)
+    assert worker.serve() == 0  # the recording server stops the worker at its first claim
+    assert server.order[0] == "heartbeat" and "claim" in server.order
+    assert server.heartbeats[0][:2] == ("isolate", True)
 
 
 def test_start_up_resets_the_boxes_before_the_selftest(monkeypatch: pytest.MonkeyPatch) -> None:
