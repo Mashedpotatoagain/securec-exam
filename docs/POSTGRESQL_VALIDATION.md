@@ -7,8 +7,11 @@ applies, the whole backend suite passes, and a new set of tests that drive real
 server processes with truly simultaneous requests passes on 1, 2 and 4 API
 processes. Getting there exposed four product defects that SQLite had hidden;
 all are fixed and each fix has a test that fails without it. This is **Tested
-in development** (one Windows machine, PostgreSQL 18.1 for Windows). PostgreSQL
-on the Linux production host, inside the deployment, is not tested.
+in development** in two places: one Windows machine with PostgreSQL 18.1 for
+Windows, and one Ubuntu 24.04 workstation with PostgreSQL 18.7 from the
+PostgreSQL project's own packages (section 1, "The Linux host"). The same
+suites pass in both. PostgreSQL inside the container deployment is the subject
+of `docs/DEPLOYMENT_VALIDATION.md`, not of this document.
 
 Status words are those of `PRODUCTION_READINESS.md`.
 
@@ -23,7 +26,25 @@ Status words are those of `PRODUCTION_READINESS.md`.
 | Instance | `.tools\pgsql` (programs), `.tools\pgdata` (data); `127.0.0.1:54329` only; `scram-sha-256`; `max_connections = 300`; UTF8; locale C |
 | Databases | `securec_test` (backend suite), `securec_dev` (process tests), `securec_load` (load tests) |
 
-### The archive
+### The Linux host
+
+Added on 2026-11-26, when the owner made Ubuntu workstations available.
+
+| | |
+| --- | --- |
+| Machine | HP Z840, one Xeon E5-2630 v4 (10 cores, 20 threads), 15 GB RAM; Ubuntu 24.04.5 LTS, kernel 7.0.0-38-generic |
+| PostgreSQL | **18.7** (`18.7-1.pgdg24.04+5`), the current minor release of the 18 series on that day |
+| Where it came from | The packages `postgresql-18`, `postgresql-client-18` and `libpq5` of `apt.postgresql.org` for Ubuntu 24.04. The repository's signed index was verified with `gpgv` against the repository key, pinned by fingerprint (`B97B 0AFC AA1A 47F0 44F2 44A0 7FCC 7D46 ACCC 4CF8`); each package was then checked against the SHA-256 that index gives. One shared library the server needs and the machine lacked (`liburing2`) was fetched from the Ubuntu archive by `apt-get download`, which verifies it |
+| How it runs | Unpacked into a directory with `dpkg-deb -x`, **not installed**: no root, no package database entry, no service. `127.0.0.1:54329` only; `scram-sha-256`; `max_connections = 300`; UTF8; locale C.UTF-8; otherwise the defaults (`shared_buffers` 128 MB) |
+| Script | `scripts/setup/dev-linux-services.sh` (`setup`, `start`, `stop`, `status`, `env`); it also builds the Redis used in `docs/REDIS_VALIDATION.md` |
+| Python | 3.12.3 (the project requires 3.12 or later); psycopg 3.3.9 (binary), SQLAlchemy 2.1.9, Alembic 1.20.1 |
+
+These are the same server programs a production Ubuntu host would get from
+the same repository. What differs from production: they are not installed as a
+service, the configuration is the default, and the application runs as plain
+processes beside it rather than in the container deployment.
+
+### The archive (Windows)
 
 `scripts/setup/dev-postgres.ps1` uses the "zip archive" distribution that
 postgresql.org links to for Windows, built by EnterpriseDB. The copy in
@@ -84,14 +105,14 @@ and then hung; see defect T1 below.)
 | 3 | Configure the backend for PostgreSQL | **Passed** | `SECUREC_DATABASE_URL` (the suites take it from `SECUREC_TEST_DATABASE_URL`); nothing else changes |
 | 4 | Apply every migration | **Passed** | `python -m app.cli migrate` builds the schema before every process test (there is one migration, `0001_initial_schema`); `test_postgres_migration_and_append_only_triggers` upgrades, compares the result with the models (no difference), and downgrades to nothing |
 | 5 | The previously skipped test | **Passed** | `tests/test_migrations.py::test_postgres_migration_and_append_only_triggers`, at the first run |
-| 6 | All backend tests on PostgreSQL | **Passed**: 221 passed, 2 skipped | Section 3 |
+| 6 | All backend tests on PostgreSQL | **Passed** on both hosts: 235 passed, 2 skipped | Section 3 |
 | 7 | Unique constraints, transactions, row locks | **Passed** | Section 4, group "the database itself" |
 | 8 | Concurrent session creation | **Passed** after a fix | Section 4, defect D1 |
 | 9 | Concurrent saves, revisions preserved | **Passed** (and a fix on the compile path) | Section 4, defect D2 |
 | 10 | Simultaneous manual and automatic finalisation | **Passed** after a fix | Section 4, defect D3 |
 | 11 | Database restart and application recovery | **Passed** after a fix | Section 5, defect D4 |
 | 12 | Data persistence | **Passed** | Section 5 |
-| 13 | Backup and restoration with synthetic records | **Passed** for the dump and restore commands; the backup *scripts* themselves have not run | Section 6 |
+| 13 | Backup and restoration with synthetic records | **Passed** on both hosts for the sequence of commands the backup scripts run, including the exchange of databases; the scripts themselves run only in the deployment (`docs/DEPLOYMENT_VALIDATION.md`) | Section 6 |
 
 ## 3. The backend suite on PostgreSQL
 
@@ -103,8 +124,10 @@ cd services/backend
 
 | Run | Result | Log |
 | --- | --- | --- |
-| First, before any change | 220 passed, **1 failed**, 2 skipped in 366 s | `docs/evidence/postgresql/backend-suite-first-run.txt` |
-| After the changes of this cycle | **221 passed, 2 skipped** in 302 s | `docs/evidence/postgresql/backend-suite.txt` |
+| Windows, PostgreSQL 18.1: first, before any change | 220 passed, **1 failed**, 2 skipped in 366 s | `docs/evidence/postgresql/backend-suite-first-run.txt` |
+| Windows, PostgreSQL 18.1: after the first fixes | 221 passed, 2 skipped in 302 s | `docs/evidence/postgresql/backend-suite.txt` |
+| Windows, PostgreSQL 18.1: at the end of the cycle (14 more tests) | **236 passed, 2 skipped in 259 s** | `docs/evidence/windows-host/backend-postgresql-18.1.txt` |
+| Linux, PostgreSQL 18.7: at the end of the cycle | **235 passed, 2 skipped** in 316 s | `docs/evidence/linux-host/backend-pg.txt` |
 
 The failure was in a test, not in the product:
 `test_production_refuses_unsafe_configuration` expected the "must be
@@ -115,8 +138,9 @@ The two skipped tests exist only for SQLite: the SQLite half of the migration
 test, and the test of the SQLite transaction queue. Each has a PostgreSQL
 counterpart that ran.
 
-The same suite on SQLite is unchanged by this cycle's fixes (re-run after
-them: all passed, 1 skipped, as at the baseline).
+The same suite on SQLite at the end of the cycle: 236 passed, 1 skipped, on
+Windows and on Linux (`docs/evidence/linux-host/backend-sqlite.txt`). The one
+skipped there is the PostgreSQL half of the migration test.
 
 This suite shows that the logic is right on PostgreSQL when requests arrive one
 at a time. It cannot show what happens when they arrive together, because it
@@ -142,7 +166,16 @@ $env:SECUREC_TEST_DATABASE_URL = (pwsh scripts/setup/dev-postgres.ps1 -Action ur
     50 passed, 4 skipped in 360.66s        (log: docs/evidence/postgresql/production-tests.txt)
 ```
 
-The 4 skipped need a real Redis server (`docs/REDIS_VALIDATION.md`).
+That was the first complete run (Windows, no Redis). At the end of the cycle,
+with one more Redis test and the backup test rewritten (section 6):
+
+| Host | Result | Log |
+| --- | --- | --- |
+| Windows, PostgreSQL 18.1, no Redis | **50 passed, 5 skipped** in 283 s | `docs/evidence/windows-host/production-postgresql-18.1.txt` |
+| Linux, PostgreSQL 18.7, Redis 8.12.0 | **55 passed, none skipped** in 398 s | `docs/evidence/linux-host/production.txt` |
+
+The skipped tests need a real Redis server, which the Windows machine does not
+have; on Linux they ran (`docs/REDIS_VALIDATION.md`).
 
 | Group | Test (each on 1, 2 and 4 processes) | What it establishes |
 | --- | --- | --- |
@@ -227,10 +260,12 @@ CAUGHT a compile takes the session lock, like a save
 4/4 mutations caught
 ```
 
+The same four are caught on Linux (`docs/evidence/linux-host/production-mutation.txt`).
+
 ## 5. Restarts and persistence
 
 `tests/production/test_recovery.py`, each test with its own processes
-(5 passed; part of the 50 above).
+(5 passed on each host; part of the totals above).
 
 **The database restarts under a running examination**
 (`test_the_database_restarting_loses_nothing_and_needs_no_application_restart`).
@@ -286,40 +321,63 @@ file, and no scheduler logged an error.
 records only: an examination with four students, saved revisions, two final
 submissions, two students still writing, and audited staff actions.
 
-1. `pg_dump --format=custom --no-owner --no-privileges` of the database.
-2. A new empty database; `pg_restore --no-owner --no-privileges --exit-on-error
-   --single-transaction` into it.
-3. **Every table** (37 and `alembic_version`) has the same number of rows and
-   the same content hash in the copy as in the original.
-4. The copy has the append-only triggers (an update of `audit_logs` is refused)
-   and the partial unique index on current submissions.
-5. A backend started on the copy serves it: staff see the submitted files, a
-   student who had submitted gets the same receipt, a student who was still
-   writing sends a heartbeat, saves, and submits.
+The test was rewritten during this cycle to run **the same programs with the
+same options, in the same order, as `infrastructure/backup/backup.sh` and
+`restore.sh`**, after those scripts had been corrected (`docs/DEPLOYMENT_VALIDATION.md`).
+If a script changes, the test must change with it, and the reverse.
 
-**What this does and does not cover.** It establishes that a dump made with
-these options restores to an identical, working database on PostgreSQL 18.1.
-`infrastructure/backup/backup.sh` and `restore.sh` wrap the same two programs
-in a container and add checksums, retention and a rename of databases; **those
-scripts have never run** (no container host), and their options are compared
-with the ones tested here in `docs/DEPLOYMENT_VALIDATION.md`. Restoring across
-PostgreSQL versions, and restoring a backup onto a different host, are not
-tested.
+As `backup.sh` does:
+
+1. `pg_dump --format custom --no-owner` of the database, written to a
+   `.partial` file.
+2. The whole dump is read back with `pg_restore --file=/dev/null` (not just its
+   table of contents); only then is the file given its final name.
+
+As `restore.sh` does:
+
+3. The target database exists and holds the application's tables. An
+   examination is running (the script refuses at this point unless forced; the
+   test goes on as forced, because a restore during an examination is the case
+   that matters most).
+4. A scratch database is created from `template0` and the dump is restored
+   into it with `pg_restore --no-owner --exit-on-error`.
+5. **Every table** (37 and `alembic_version`) has the same number of rows and
+   the same content hash in the copy as in the original.
+6. In one transaction: other connections to both databases are ended, the live
+   database is renamed aside and the scratch database takes its name. Both
+   renames happen or neither does.
+7. What is now the live database has the append-only triggers (an update of
+   `audit_logs` is refused) and the partial unique index on current
+   submissions, and its content is still identical to the original.
+8. A backend started on it serves it: staff see the submitted files, a student
+   who had submitted gets the same receipt, a student who was still writing
+   sends a heartbeat, saves, and submits.
+
+Passed on Windows (PostgreSQL 18.1) and on Linux (PostgreSQL 18.7).
+
+**What this does and does not cover.** It establishes that this sequence of
+commands yields an identical, working database and that the exchange of names
+works while an examination is recorded as running. It does not run the shell
+scripts themselves, their checksum files, their retention rule or their
+container plumbing: those run only in the deployment and are reported in
+`docs/DEPLOYMENT_VALIDATION.md`. Restoring across PostgreSQL versions, and
+restoring a backup onto a different host, are not tested.
 
 ## 7. What is still not known about PostgreSQL
 
-- **Linux.** Everything here ran on the Windows build. Locking and transaction
-  behaviour are the same code in PostgreSQL; file system, memory and
-  connection behaviour differ. Re-run both suites on the production host; the
-  commands above work unchanged apart from the address.
+- **The production host.** Both suites pass on a Linux workstation, with the
+  packages a production Ubuntu host would use. They have not been run on the
+  machine that will serve examinations, with its disk and its configuration.
+  The commands in section 8 work there unchanged apart from the address.
 - **The deployment.** The official container image, its configuration, the
-  volume and the connection limits in `docker-compose.prod.yml` have not run.
-- **Capacity.** See `docs/PRODUCTION_LOAD_TEST_REPORT.md`; measured on this
-  machine only.
+  volume and the connection limits in `docker-compose.prod.yml`: see
+  `docs/DEPLOYMENT_VALIDATION.md`.
+- **Capacity.** See `docs/PRODUCTION_LOAD_TEST_REPORT.md`; measured on the two
+  development hosts only, with PostgreSQL's default configuration.
 - **High availability.** One database, no replica, no fail-over. A database
   restart interrupts the examination for its duration; work is kept by the
   clients and nothing acknowledged is lost (section 5).
-- **Version.** 18.1 only.
+- **Version.** 18.1 (Windows build) and 18.7 (Ubuntu packages). No other major version.
 - **Long transactions under load.** The lock time-out converts an indefinite
   wait into a 503 after 20 s. Whether 20 s is the right value for "End
   examination" with several hundred open sessions has not been measured under
@@ -340,6 +398,17 @@ $env:SECUREC_TEST_DATABASE_URL = (pwsh scripts/setup/dev-postgres.ps1 -Action ur
 .venv\Scripts\python.exe tests/production/mutation_check.py
 
 pwsh scripts/setup/dev-postgres.ps1 -Action stop
+```
+
+On a Linux host, without root:
+
+```sh
+scripts/setup/dev-linux-services.sh setup && scripts/setup/dev-linux-services.sh start
+eval "$(scripts/setup/dev-linux-services.sh env securec_test)"      # prints the variables the suites read
+(cd services/backend && ../../.venv/bin/python -m pytest -p no:cacheprovider -rs)
+eval "$(scripts/setup/dev-linux-services.sh env securec_dev)"
+.venv/bin/python -m pytest tests/production --rootdir tests/production -p no:cacheprovider -rs
+.venv/bin/python tests/production/mutation_check.py
 ```
 
 On another PostgreSQL (the production host, for instance) set
