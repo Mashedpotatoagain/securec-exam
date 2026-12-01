@@ -3,7 +3,7 @@
 Physical-device validation of the SecureC Exam student client: what a person has to do at a real
 machine, in what order, and what the code says should happen.
 
-> **Status on 2026-11-26: nothing in this document has been run.** Every test below says
+> **Status on 2026-12-01: nothing in this document has been run.** Every test below says
 > "Not run". The expected behaviour was written by reading the code and the configured policy; it
 > is a prediction to be checked, not a result. The application has never been installed, real
 > examination mode has never been entered, and no macOS or Linux build exists.
@@ -59,26 +59,32 @@ has ever been observed:
 | Item | Value |
 | --- | --- |
 | Installer on disk when this document was written | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe` |
-| Its SHA-256 | `7A6D9FF39EF04FA04C378DCC18E1A4AC2F8F8D41F2A09A71C5A34A832015BAC8` |
-| Its size and build time | 123,046,870 bytes; 2026-11-26 04:14:37 +05:30 |
-| Signature | None (`Get-AuthenticodeSignature` reports `NotSigned`) |
-| Provisioned server address | None: `release/win-unpacked/resources/` holds `app.asar` and `elevate.exe` only |
+| Its SHA-256 | `00EBD9CEDD013CB7354133AE2BCAD78BD5EDC2401F4B9B70C91F7D37197863FB` |
+| Its size and build time | 123,053,401 bytes; 2026-12-01 13:29:32 +05:30 |
+| Signature | None (electron-builder reported "no code signing certificate configured, signing is skipped") |
+| Provisioned server address | None: `release/win-unpacked/resources/` holds `app.asar` and `elevate.exe` only, so the client asks for the address (section 3.6) |
 
-**Do not test that file. Rebuild first (section 3.2).** Two reasons:
+**This file was rebuilt after the fixes listed in section 6.6.** The last two of them belong
+together: on entering examination mode the main process now reports a prohibited tool or an extra
+display that is already there, unless the checks of that launch had already reported it; and the
+page now starts listening for those reports before it asks for examination mode, so that a report
+made during the first entry is not lost (W-05, W-17, W-19). The client's unit tests (180 in 7
+files) and its end-to-end suite (2 tests) passed on the same source immediately before the build.
+That says the logic is as intended; it says nothing
+about the real window, the real clipboard or the installer, which is what this document is for.
 
-1. It is older than the source. `electron/channels.ts`, `electron/examMode.ts`,
-   `electron/main.ts`, `electron/preflight.ts`, `src/exam/runtime.ts`,
-   `src/screens/EntryScreens.tsx` and `src/screens/ExamScreen.tsx` were modified at 09:24 the same
-   day, and further fixes were made after that (listed in section 6.6).
-2. By the code, it cannot be given a server address. The client's request filter cancels every request that is
-   not to the application itself or to the configured server, and requests made by the main
-   process pass through that filter. The health check of an address the student has just typed
-   was therefore cancelled by the client itself, because that address was not configured yet.
-   This was found by reading the code and by a probe of Electron 45.5.0's behaviour (a
-   main-process `net.fetch` reaches `webRequest.onBeforeRequest`, and a cancel there fails the
-   request with `net::ERR_BLOCKED_BY_CLIENT`); it was not reproduced in the application, which
-   was not started. The fix is in `electron/serverCheck.ts` and `electron/lockdown.ts`; test W-02
-   checks it for real.
+**Check before testing** that the file you are about to install is this one
+(`Get-FileHash apps\student-desktop\release\SecureC-Exam-Setup-0.1.0-x64.exe -Algorithm SHA256`).
+If the client source has changed since the build time above, rebuild first (section 3.2) and
+record the new checksum in the results log.
+
+The first build, made at 04:14 on 2026-11-26, could not be given a server address at all: the
+client's request filter
+cancelled the client's own health check of an address being typed, because that address was not
+configured yet (found by reading the code and by a probe of Electron 45.5.0, where a main-process
+`net.fetch` reaches `webRequest.onBeforeRequest` and a cancel there fails the request with
+`net::ERR_BLOCKED_BY_CLIENT`). The fix is in `electron/serverCheck.ts` and `electron/lockdown.ts`;
+it is covered by a unit test against the real request filter, and test W-02 checks it for real.
 
 ---
 
@@ -90,9 +96,10 @@ window, the real clipboard or the installer.
 
 The table says what automated evidence exists for the same logic, so that nobody mistakes it for
 the physical test. "Synthetic" means the event was constructed by the test. The end-to-end runs
-referred to are the ones recorded in `docs/TESTING_REPORT.md`. They were made before the fixes
-listed in section 6.6 and were not repeated for this document; the unit tests were (168 passed in
-7 files, `npm test -w @securec/student-desktop`, Windows 11 build 26200, 2026-11-26).
+referred to were repeated after the fixes listed in section 6.6 (2 passed, `npx playwright test` in
+`apps/student-desktop`, Windows 11 build 26200, 2026-12-01), as were the unit tests (180 passed in
+7 files, `npm test -w @securec/student-desktop`). The end-to-end suite runs the application with
+examination mode simulated: the real window is left alone.
 
 | Test | Needs the owner | Automated evidence for the same logic, and its kind |
 | --- | --- | --- |
@@ -100,7 +107,7 @@ listed in section 6.6 and were not repeated for this document; the unit tests we
 | W-02 Start-up, server address | Yes | Unit test of the address check against the real request filter (Tested using mocks or simulation). The unpacked packaged build was once started and showed its first window (recorded in `TESTING_REPORT.md`); nothing was done in it |
 | W-03 Sign-in | Yes | End-to-end test in an unpackaged build with a hidden window (Tested in development) |
 | W-04 Preflight | Yes | The real Windows probes ran in that end-to-end test on this machine, with the four environment-dependent checks made advisory. The paste-guard self-test is synthetic by construction |
-| W-05 Tool started in the waiting room | Yes | None |
+| W-05 Tool started in the waiting room | Yes | Unit tests of what the main process sends on entry, with a stand-in window and an invented process list (6 tests), and one unit test that the page passes on to the server a report made while examination mode is being entered, with a stand-in bridge and a stand-in server (all Tested using mocks or simulation). The two halves have never been run together: no listed tool was ever running in an end-to-end run |
 | W-06 Real full-screen mode | Yes | Unit test with a stand-in window: which calls are made (Tested using mocks or simulation). End-to-end: dry run only |
 | W-07 Alt+Tab | Yes | Unit tests of the classifier with invented samples. End-to-end: a `blur` event emitted by the test on a hidden window; no key was pressed and no other application came to the front |
 | W-08 Windows key, system surfaces | Yes | Unit tests of the classifier only |
@@ -111,13 +118,13 @@ listed in section 6.6 and were not repeated for this document; the unit tests we
 | W-14 Closing the window | Yes | None for the real close path. The end-to-end helper kills the process because the client refuses to close |
 | W-15 Capture exclusion | Yes | Unit test that the request is made and withdrawn on a stand-in window. No capture was ever attempted |
 | W-16 Lock, sleep, resume | Yes | Unit tests of the classifier. No lock or suspend was triggered |
-| W-17 Second display | Yes | Unit test of the count. The development machine had one display |
+| W-17 Second display | Yes | Unit tests of the count at the checks and of what the main process sends on entry and on a change. The development machine had one display |
 | W-18 Remote access | Yes | Unit tests of the name catalogue and of the session-name rule; the real probes ran in a local session where the answer is "no" |
 | W-19 Emergency exit | Yes | End-to-end in dry run: state and server record only. The window was never restricted, so nothing was released |
 | W-20 Network loss | Yes | End-to-end with a test-only switch that cancels requests inside the client. No network was disconnected |
 | W-21 Forced closure | Yes | End-to-end: the process tree of the hidden, unrestricted application was killed. Real, but there was no kiosk window to leave behind |
 | W-22 Authorised recovery | Yes | End-to-end in dry run (Tested in development) |
-| W-23 Code preserved | Yes | End-to-end: the real recovery store on disk and the real server (Tested in development). This is the closest any automated test comes to the physical one |
+| W-23 Code preserved | Yes | End-to-end: the real recovery store on disk and the real server (Tested in development). This is the closest any automated test comes to the physical one. Offering held work again once the session is active: a unit test with a stand-in server (Tested using mocks or simulation) |
 | W-24 Submission and receipt | Yes | End-to-end (Tested in development), hidden window |
 | W-25 Release of restrictions | Yes | Unit test on a stand-in window; end-to-end in dry run |
 | W-26 No monitoring afterwards | Yes | End-to-end: a `blur` emitted after submission produced no event |
@@ -152,7 +159,8 @@ the examination window is in full-screen mode on top of everything; that is the 
   You do not watch events arrive. You note the time of each action and read the session's
   **Security events** table afterwards. When staff action is needed in the middle of a sitting
   (a suspended session, a recovery to approve), press **Emergency exit** in the client first: the
-  window is released, you act in the portal, then press **Return to the examination**.
+  window is released and the portal can be used. Then press **Return to the examination** in the
+  client and after that **Approve recovery** in the portal (section 3.7).
 - **Arrangement A, a second display.** The portal stays visible on the second display and you can
   watch events arrive. The student used for this needs a waiver for the Displays check (section
   10.3), which changes the tested configuration; use it for sitting 2 only.
@@ -160,9 +168,26 @@ the examination window is in full-screen mode on top of everything; that is the 
 Reaching the portal from a second device over the network needs the server and the portal bound
 to the network and firewall rules. That was not prepared and is not described here.
 
-### 3.2 Build the installer under test
+### 3.2 The installer under test
 
-First the checks that need no window:
+The installer to test is the one identified in section 1 by its size, build time and SHA-256.
+Every build so far carries the same name and the same version, 0.1.0, and earlier ones must not
+be used: the first, made at 04:14 on 2026-11-26, predates every fix in section 6.6 and could not
+accept a server address, and any build made before 2026-12-01 lacks the last of those fixes.
+Check which one you have:
+
+```powershell
+cd D:\Moawapang\CODE
+Get-FileHash -Algorithm SHA256 apps\student-desktop\release\SecureC-Exam-Setup-0.1.0-x64.exe
+Get-Item apps\student-desktop\release\SecureC-Exam-Setup-0.1.0-x64.exe | Select-Object Length, LastWriteTime
+```
+
+The hash must be the one given in section 1. If it is, and nothing under `apps\student-desktop`
+or `packages` has changed since the build time given there, test that file and write its hash
+into the results log (section 12).
+
+If the hash differs, or the client source has changed, rebuild. First the checks that need no
+window:
 
 ```powershell
 cd D:\Moawapang\CODE
@@ -170,9 +195,8 @@ npm run typecheck -w @securec/student-desktop
 npm test -w @securec/student-desktop
 ```
 
-Then the end-to-end suite, because the client changed after its last recorded run. Terminals 1 to
-3 of section 3.4 must **not** be running: the suite starts its own server on port 8765. It takes
-about two minutes and keeps the window hidden.
+Then the end-to-end suite. Terminals 1 to 3 of section 3.4 must **not** be running: the suite
+starts its own server on port 8765. It takes about two minutes and keeps the window hidden.
 
 ```powershell
 cd D:\Moawapang\CODE\apps\student-desktop
@@ -190,7 +214,7 @@ Get-Item apps\student-desktop\release\SecureC-Exam-Setup-0.1.0-x64.exe | Select-
 ```
 
 `package:win` replaces the installer of the same name. Write the new SHA-256 and time into the
-results log (section 12): it identifies what was tested. Do **not** create
+results log: it identifies what was tested. Do **not** create
 `apps/student-desktop/provisioning/securec.config.json` for this run; the unprovisioned build is
 what exercises the server-address screen in W-02.
 
@@ -307,8 +331,9 @@ Before the first sitting, as the instructor, make two changes and write both int
    examination, and when time runs out the examination is submitted automatically.
 2. **Policy**, **Warnings before suspension**: change 2 to 20 and save. With the default, the
    third confirmed switch to another application suspends the session, and this sequence switches
-   on purpose many times. The suspension screen and its clearing are still seen once, in W-18.
-   The rule "suspend after the limit" is server logic and is not what these tests are about.
+   on purpose many times. The suspension screen and its clearing are still seen, in W-05, W-19
+   and W-18, because a remote-access tool suspends the session whatever this number is. The rule
+   "suspend after the limit" is server logic and is not what these tests are about.
 
 ### 3.6 Install the client and point it at the local server
 
@@ -336,15 +361,29 @@ server screen, so it does not test it.
 
 | Sitting | Display | Student | Tests, in this order |
 | --- | --- | --- | --- |
-| 1 | One display (arrangement B) | CS001 | W-01, W-02, W-03, W-04, W-05, W-06, W-09, W-10, W-13, W-07, W-08, W-14, W-15, W-16, W-19, W-18 (parts C and D), W-20, W-21, W-22, W-23, W-24, W-25, W-26 |
+| 1 | One display (arrangement B) | CS001 | W-01, W-02, W-03, W-04, W-05, W-06, W-19, W-09, W-10, W-13, W-07, W-08, W-14, W-15, W-16, W-18 (parts C and D), W-20, W-21, W-22, W-23, W-24, W-25, W-26 |
 | 2 (optional) | Second display attached (arrangement A) | CS002, after `reset-demo` | W-17, W-11, W-12 |
 | When a second computer or a virtual machine is available | | an unused student | W-18 part A, W-20 part B, W-28 |
 | After everything | | | W-27, then section 3.8 |
 
-The test numbers group related tests; they are not the order. The order above is chosen so that
-the clipboard already holds outside text when the examination starts (W-09 then needs no switch
-away), so that the paste tests come before the switching tests, and so that the session is active
-and not suspended when the application is killed (W-21).
+The test numbers group related tests; they are not the order. The order above follows from what
+the client now does when it enters examination mode:
+
+- **W-05 starts the examination with a remote-access tool running.** That is reported on entry
+  and the STANDARD policy suspends the session at once. The first minutes of
+  the examination are therefore spent suspended: W-06 looks at the window in that state, and
+  W-19 is what clears it.
+- **Every later entry reports again whatever listed tool is still running** and was not reported
+  by the checks of this launch. A tool left open across an emergency exit suspends the session
+  again on return. W-19 does that once on purpose (part A) and then returns with the tool closed
+  (part B). After that, close listed tools before every return.
+- The outside text for W-09 is copied to the clipboard as the last thing before the return in
+  W-19 part B, so that W-09 needs no switch away and nothing overwrites the clipboard in between.
+- The paste tests come before the switching tests, and the session is active and not suspended
+  when the application is killed (W-21).
+
+In one sitting the window is released three times before the kill: twice in W-19 and once at the
+end of W-18.
 
 The demonstration examination uses the **STANDARD** preset (`PRESETS` in
 `services/backend/app/services/policy.py`; warning limit 2 by default, raised to 20 for sitting 1
@@ -363,9 +402,20 @@ as described in section 3.5). The expected results below assume it:
 Every warning is a dialog titled **Examination notice**; press **I understand** to go on. Expect
 many of them in this sequence.
 
-A suspension during the sequence is the policy working, not a failure. Record it, then clear it:
-in arrangement A the invigilator presses **Resume**; in arrangement B press **Emergency exit**,
-then as the invigilator **Approve recovery**, then **Return to the examination** in the client.
+A suspension during the sequence is the policy working, not a failure. Record it, then clear it.
+In arrangement A the invigilator presses **Resume**. In arrangement B:
+
+1. Press **Emergency exit** and **Leave now**. The window is released.
+2. Close every listed tool that is running (Remote Desktop Connection, the renamed command
+   prompt of W-18), unless the test says to leave one open.
+3. Press **Return to the examination**. The client shows "Waiting for an invigilator".
+4. As the invigilator, press **Approve recovery**.
+
+Steps 3 and 4 are in that order so that the "Waiting for an invigilator" screen is seen each time
+and the window can be watched going full-screen at the moment of approval. By the code the other
+order works as well: if the recovery is approved first, **Return to the examination** opens the
+examination screen with the session already active and enters examination mode at once, and what
+the main process finds on that entry is reported in the same way.
 
 The examination credential is bound to the first installation that uses it. After W-27 (uninstall
 and deletion of the data folder) the same student is refused with "This examination credential has
@@ -379,7 +429,8 @@ already been used on another device"; use `reset-demo` or another student.
 3. Stop terminals 1, 2 and 3 with Ctrl+C.
 4. Remove the manual-test database:
    `Remove-Item D:\Moawapang\CODE\services\backend\.data\securec-manual.sqlite3*`.
-5. If W-18 part D was done: `Remove-Item "$env:TEMP\anydesk.exe"`.
+5. Remove the renamed command prompt made in W-19 step 3 for W-18 part D:
+   `Remove-Item "$env:TEMP\anydesk.exe"`.
 6. If Task Manager's **Always on top** was switched on for W-21, switch it off again.
 7. Run `Get-SecureCFootprint | Format-List` again and compare with section 3.3.
 
@@ -486,29 +537,30 @@ paste blocked".
 - **Result:** Not run
 - **Known limitations:** The statuses are the client's own report; a modified client can report anything. Virtual machine and Remote Desktop session are positive only inside one (W-18 part A, W-28). A background service of a remote-access product, with no application open, gives "Could not be verified", which does not block under the default policy (section 10.2).
 
-### W-05 Listed tool started in the waiting room
+### W-05 Listed tool started in the waiting room is reported on entry
 
 - **OS and application version:** ______
-- **Mechanism:** this test documents a **gap**. The runtime scan DETECTS only tools that appear after examination mode was entered.
-- **Preconditions:** W-04 passed, including step 3, which showed that `mstsc` is recognised by name on this machine. The examination not yet started.
+- **Mechanism:** **DETECTS**. On entering examination mode the client reports every listed tool that is running and that the checks of this launch had not already reported.
+- **Preconditions:** W-04 passed, including step 3, which showed that `mstsc` is recognised by name on this machine, and step 4, after which Remote Desktop Connection was closed and the checks ran clean. The examination not yet started.
 - **Steps:**
   1. Press **Continue**, tick the box on the notice, press **Enter waiting room**.
   2. Press Win+R, type `mstsc`, press Enter. Leave Remote Desktop Connection open; do not connect.
-  3. For W-09: open Notepad, type `int pasted_from_outside = 1;`, press Ctrl+A and Ctrl+C. Leave Notepad open. Copy nothing else until W-09 is done.
+  3. For W-09: open Notepad and type `int pasted_from_outside = 1;`. Leave Notepad open. Do not copy yet.
   4. As the instructor, on the **Setup** tab press **Start**, then **Start examination**. Note the time.
-  5. Carry on with W-06. Read the events when the portal can next be seen.
-- **Expected (`electron/examMode.ts`, the end of `apply` and `scan`):** the first scan on entering examination mode records what is already running and reports nothing ("What was already running at entry was dealt with by preflight"). Remote Desktop Connection was started after preflight, so preflight did not see it either. **No `REMOTE_ACCESS_INDICATOR` event arrives**, for as long as this entry into examination mode lasts, even if the tool is closed and opened again.
-- **Invigilator dashboard:** nothing for Remote Desktop Connection. If an event does arrive, record it: the code would then be behaving better than read.
+  5. Watch the client for 30 seconds after it has gone full-screen. Note whether a notice and the words "Your session is suspended" appear, and after how many seconds. Press **I understand** if a notice asks for it.
+  6. Carry on with W-06. The server's record is read in W-19 step 3, when the portal can next be seen.
+- **Expected (`scan` and `notePreflight` in `electron/examMode.ts`; `start` and `listen` in `src/exam/runtime.ts`):** the last checks saw no listed tool, so the first scan on entry reports Remote Desktop Connection, and the page, which started listening before it asked for examination mode, sends it to the server: `REMOTE_ACCESS_INDICATOR`, confidence MEDIUM, source `desktop:process-check`, details `matched: microsoft_remote_desktop` and a `reason` that ends "Already running when examination mode was entered." Under STANDARD that event suspends the session: within a few seconds of going full-screen the client shows the notice "Your session has been suspended and an invigilator has been notified." and then "Your session is suspended". The window stays full-screen.
+- **Invigilator dashboard:** an alert, the incident "Remote access indicator", the event row with the `reason` above, and the state "Suspended".
 - **Observed:** ______
 - **Evidence:** ______
-- **Result:** Not run. "Passed" here means the gap was confirmed; it is still a gap.
-- **Known limitations:** The same applies to a second display connected between the checks and the start, and to anything running when examination mode is entered again after a crash or an emergency exit, because no preflight runs then. Closing this gap needs a decision about waivers on the server and has not been made.
+- **Result:** Not run
+- **Known limitations:** A tool the checks did report (and that staff let through) is deliberately not reported again on entry. Background services are left out, as before. The match is on the process name only. The virtual-machine and remote-session probes are not part of this: they run at the checks and nowhere else. Both halves of this path, the scan in the main process and its arrival in the page, are covered by unit tests with stand-ins; this test is the first time they run together, on a real process list.
 
 ### W-06 Real full-screen examination mode
 
 - **OS and application version:** ______
 - **Mechanism:** a restriction on the application's own window. It PREVENTS nothing outside that window.
-- **Preconditions:** W-05 step 4: the examination has just started.
+- **Preconditions:** W-05: the examination has just started, and the session is suspended if W-05 went as expected. That does not matter here: the window is in examination mode whether the session is suspended or active, the suspension notice covers only the working area, and this test looks at the window and the top bar. Do steps 1 and 2 while doing W-05 step 5.
 - **Steps:**
   1. Watch the client as the examination starts. Note how long the change takes and whether the screen flickers.
   2. Note whether the taskbar is visible, whether any other window or notification shows over the client, and whether the window has a title bar or borders.
@@ -516,7 +568,7 @@ paste blocked".
   4. Try to resize, move, minimise and maximise the window (drag an edge, Win+Down, Win+Up, Win+Left, double-click the top).
   5. Press F11, Ctrl+R, F5, Ctrl+W, Ctrl+N, Ctrl+P.
 - **Expected (`electron/examMode.ts`, `apply`):** the window fills the display with no title bar and covers the taskbar (`setKiosk(true)`), stays above other windows (`setAlwaysOnTop(true, 'screen-saver')`) and cannot be resized, minimised or maximised. **Examination mode** shows "Active". The tooltip reads "Screen-capture exclusion is switched on for the examination window."; if it reads "Screen-capture exclusion was requested, but the window does not report it as switched on." record that, because W-15 then has a different starting point. If the window did not enter full-screen mode within two seconds the indicator shows "Active, not full screen" and the tooltip begins "The window could not be confirmed as full-screen." (5) Nothing happens (`isBlockedShortcut` in `electron/lockdown.ts`).
-- **Invigilator dashboard:** the **Monitor** row shows "Writing". No event. The server is **not** told whether full-screen mode was confirmed.
+- **Invigilator dashboard:** the **Monitor** row shows "Suspended" after W-05 ("Writing" if nothing was reported there). No event from this test. The server is **not** told whether full-screen mode was confirmed.
 - **Observed:** ______
 - **Evidence:** ______ (phone photograph)
 - **Result:** Not run
@@ -526,7 +578,7 @@ paste blocked".
 
 - **OS and application version:** ______
 - **Mechanism:** **DETECTS**. Switching is not prevented. The window staying on top is designed to keep the other application out of sight on a single display; that part is untested.
-- **Preconditions:** W-06, and W-09 done. Notepad and Remote Desktop Connection are open from W-05.
+- **Preconditions:** W-19 part B (the session is active), and W-09 done. Notepad is open from W-05; Remote Desktop Connection was closed in W-19.
 - **Steps:** note the time of each part.
   - **A, there and back.** Press Alt+Tab once quickly and immediately Alt+Tab back (under one second away).
   - **B, switcher held.** Hold Alt, press Tab, keep Alt held for two seconds so the switcher stays on screen, release on another application, wait three seconds, then Alt+Tab back.
@@ -543,7 +595,7 @@ paste blocked".
 
 - **OS and application version:** ______
 - **Mechanism:** **DETECTS**, at low confidence by design, so that a system surface is not treated as cheating.
-- **Preconditions:** W-06.
+- **Preconditions:** W-06, and the session active (it has been since W-19 part B).
 - **Steps:** one at a time, noting the time and what becomes visible; return to the client after each.
   1. Press the Windows key, wait two seconds, press Esc.
   2. Press Win+D.
@@ -563,7 +615,7 @@ paste blocked".
 
 - **OS and application version:** ______
 - **Mechanism:** **PREVENTS** the insertion and **DETECTS** the attempt.
-- **Preconditions:** W-06, straight after it. The clipboard holds the 28 characters copied in Notepad in W-05 step 3, and nothing has been copied since. Clipboard history may be on or off; note which (Settings, System, Clipboard).
+- **Preconditions:** W-19 part B, straight after it: the session is active and the window full-screen. The clipboard holds the 28 characters copied in Notepad in W-19 step 7, and nothing has been copied since. Clipboard history may be on or off; note which (Settings, System, Clipboard).
 - **Steps:**
   1. Do not switch away. (If the clipboard was lost: Alt+Tab to Notepad, which may be hidden behind the examination window but still takes typing; press Ctrl+A, Ctrl+C; Alt+Tab back and press **Continue the examination**. That adds a focus event.)
   2. Click in the code editor. Press Ctrl+V. Note the time.
@@ -636,7 +688,7 @@ paste blocked".
   2. Select a line, press Ctrl+X, move the caret, press Ctrl+V.
   3. Copy a line in the editor and paste it into **Standard input**. Switch to another question and paste there.
   4. Try to select the question text with the mouse; press Ctrl+A with the focus on the question; press Ctrl+C.
-  5. Copy a line in the editor. Alt+Tab to Notepad, press Ctrl+End and Ctrl+V there (blind if it is hidden), Alt+Tab back. Look at what Notepad holds in W-19 step 3: only the line typed in W-05 should be there.
+  5. Copy a line in the editor. Alt+Tab to Notepad, press Ctrl+End and Ctrl+V there (blind if it is hidden), Alt+Tab back. Look at what Notepad holds the next time the window is released (the end of W-18): only the line typed in W-05 should be there.
   6. Alt+Tab to Notepad, press Ctrl+A and Ctrl+C, Alt+Tab back. In the editor press Ctrl+V.
 - **Expected (`onCopyOrCut` and `onPaste` in `security/pasteGuard.ts`):** (1) to (3) the text is inserted; no `EXTERNAL_PASTE_BLOCKED` event. (4) The question text cannot be selected and nothing is copied. (5) Nothing appears in Notepad: the system clipboard was given a private marker and an empty text, not the code. (6) Blocked and reported as in W-09: once another application has copied something, the clipboard is outside content again.
 - **Invigilator dashboard:** nothing for steps 1 to 5 apart from the focus events of the switches; one `EXTERNAL_PASTE_BLOCKED` for step 6.
@@ -649,7 +701,7 @@ paste blocked".
 
 - **OS and application version:** ______
 - **Mechanism:** **PREVENTS** an unconfirmed close during the examination by turning it into the emergency-exit dialog.
-- **Preconditions:** W-06.
+- **Preconditions:** W-06, and the session active.
 - **Steps:**
   1. Press Alt+F4. Read the dialog. Press **Stay in the examination**.
   2. Press Alt+F4 again, then Esc.
@@ -666,7 +718,7 @@ paste blocked".
 
 - **OS and application version:** ______
 - **Mechanism:** designed to **PREVENT** capture of this window through the operating system's software capture path. **DETECTS** a capture tool only if it takes focus or is on the name list. Section 6.1 has the limits.
-- **Preconditions:** W-06, with the **Examination mode** tooltip saying the exclusion is switched on. Pictures cannot be checked inside the examination: capture now, look at the files after W-19 or after the sitting.
+- **Preconditions:** W-06, with the **Examination mode** tooltip saying the exclusion is switched on, and the session active. Pictures cannot be checked inside the examination: capture now, look at the files the next time the window is released (the end of W-18) or after the sitting.
 - **Steps:** note the time of each.
   1. Press Win+PrtScn (saves to `Pictures\Screenshots`).
   2. Press PrtScn alone. Note whether a capture tool opens (a Windows setting can map this key to Snipping Tool).
@@ -687,7 +739,7 @@ paste blocked".
 
 - **OS and application version:** ______
 - **Mechanism:** **DETECTS**, with conditions.
-- **Preconditions:** W-06. Know how to wake the machine.
+- **Preconditions:** W-06, and the session active. Know how to wake the machine.
 - **Steps:**
   1. Press Win+L. Wait ten seconds. Unlock. Note what the client shows.
   2. Put the machine to sleep (close the lid or Start, Power, Sleep) for one minute. Wake it and unlock.
@@ -702,66 +754,71 @@ paste blocked".
 ### W-17 Second display (sitting 2)
 
 - **OS and application version:** ______
-- **Mechanism:** **DETECTS** the count at the checks and changes during the examination. This test also walks through the waiver procedure of section 10.3.
+- **Mechanism:** **DETECTS** the count at the checks, on entering examination mode, and when it changes during the examination. This test also walks through the waiver procedure of section 10.3.
 - **Preconditions:** a second display available, with the portal on it. CS002 signed in after `reset-demo`; the examination not yet started.
 - **Steps:**
   1. With the second display connected, join and run the checks.
-  2. As the instructor: **Extensions and exceptions**, **Grant a waiver**, student CS002, check **Display configuration**, reason "manual platform tests, second display". In the client press **Run checks again**, then continue to the waiting room.
-  3. As the instructor start the examination. Note which display the examination window takes and what the other one shows.
-  4. During the examination disconnect the second display. Note the time. Reconnect it. Note the time.
-  5. Leave it connected for W-11 and W-12.
-- **Expected:** (1) Displays: **Action needed**, "2 displays connected; 1 permitted"; **Continue** disabled; the server refuses entry. (2) Displays: **Exception granted**; "All mandatory checks passed." (3) The examination window fills one display; the other shows the desktop and other windows, which stay usable and visible. (4) Disconnecting sends nothing (the count is within the limit). Reconnecting sends `DISPLAY_CONFIGURATION_CHANGED`, CONFIRMED, details `display_count: 2, permitted: 1`, and the warning "An additional display was detected. Disconnect it.", **in spite of the waiver**: a waiver covers the checks, not the examination.
-- **Invigilator dashboard:** "Checks failed", then the waiver in **Preflight waivers** and in the audit log, then an alert for the display event.
+  2. As the instructor: **Extensions and exceptions**, **Grant a waiver**, student CS002, check **Display configuration**, reason "manual platform tests, second display". In the client press **Run checks again** and read the Displays line. Do not press **Continue** yet.
+  3. Disconnect the second display. Press **Run checks again**, read the Displays line, then continue to the waiting room.
+  4. In the waiting room connect the second display again and put the portal back on it. As the instructor start the examination. Watch the client for 30 seconds. Note which display the examination window takes and what the other one shows.
+  5. During the examination disconnect the second display. Note the time. Reconnect it. Note the time.
+  6. Leave it connected for W-11 and W-12.
+- **Expected:** (1) Displays: **Action needed**, "2 displays connected; 1 permitted"; **Continue** disabled; the server refuses entry. (2) Displays: **Exception granted**; "All mandatory checks passed." (3) Displays: **Passed**, one display; the waiver is not needed. (4) On entry the count is over the limit and is not what the last checks saw (`apply` in `electron/examMode.ts`), so `DISPLAY_CONFIGURATION_CHANGED` is sent, CONFIRMED, details `display_count: 2, permitted: 1`, with the warning "An additional display was detected. Disconnect it." The examination window fills one display; the other shows the desktop and other windows, which stay usable and visible. (5) Disconnecting sends nothing (the count is within the limit). Reconnecting sends the same event and warning. Both arrive **in spite of the waiver**: a waiver covers the checks, not the examination.
+- **Invigilator dashboard:** "Checks failed", then the waiver in **Preflight waivers** and in the audit log, then an alert for each display event.
 - **Observed:** ______
 - **Evidence:** ______
 - **Result:** Not run
-- **Known limitations:** A display connected after the checks and before the start is not reported (the gap of W-05). A waiver for the check does not silence the event during the examination.
+- **Known limitations:** Not exercised here: a second display that the checks themselves reported and that was let through with a waiver is, by the code, **not** reported again on entry, because the server already has it; that case is covered by a unit test only. The count is all that is known: a mirrored or wireless display that does not change it is invisible.
 
 ### W-18 Remote-access and screen-sharing detection
 
 - **OS and application version:** ______
 - **Mechanism:** **DETECTS**, by two signals only: the session name of the application's own process, and process names on a fixed list. Section 6.2 has the detail.
-- **Preconditions:** part A needs a second computer with a Remote Desktop client and Remote Desktop enabled on the test machine (a system setting: the owner decides). Parts B to D need nothing extra. **Parts C and D are done after W-19**, with Remote Desktop Connection closed in W-19 step 3: the copy left open in W-05 belongs to the baseline of the first entry, and the return in W-19 makes a new entry with a new baseline.
+- **Preconditions:** part A needs a second computer with a Remote Desktop client and Remote Desktop enabled on the test machine (a system setting: the owner decides). Parts B to D need nothing extra. **Parts C and D come after W-16**, with the session active, Remote Desktop Connection closed since W-19 step 7, and `%TEMP%\anydesk.exe` prepared in W-19 step 3. The tool must be closed beforehand: within one entry into examination mode a tool is reported once, so a copy that was already reported or already seen in this entry would not be reported again.
 - **Steps:**
   - **A, Remote Desktop session (checks only).** Sign out of Windows on the test machine. From the second computer connect with Remote Desktop and sign in. In that session start the client, sign in as an unused student, join, read **Remote access**. Then, separately: sign in at the test machine itself, lock it, connect from the second computer to the **same** session, start the client and read the same line.
   - **B, listed tool at the checks.** Done in W-04 step 3 with `mstsc`.
   - **C, listed tool appearing during the examination.** In the examination press Win+R, type `mstsc`, press Enter. Wait 30 seconds. Note the time and what the client shows.
-  - **D, name matching only (optional).** Prepared in W-19 step 3 with `Copy-Item $env:SystemRoot\System32\cmd.exe $env:TEMP\anydesk.exe`. In the examination, after part C, press Win+R, type `%TEMP%\anydesk.exe`, press Enter. Wait 30 seconds. This starts an ordinary command prompt under another name; nothing is installed.
-  - Clear the suspension as in section 3.7. While the window is released, close Remote Desktop Connection and the command prompt, and start the timed commands of W-20 part A.
-- **Expected:** **A, fresh sign-in over Remote Desktop:** **Action needed**, "This is a Remote Desktop session. Sign in at the computer itself." (`remoteSession` in `platform/windows.ts`). **A, existing local session taken over:** the code reads `SESSIONNAME` from its own environment; if Windows leaves that variable as `Console` for a session that began locally, the line says "local console session" and the remote session is **not** detected. Record what it says. **C:** within about 20 seconds `REMOTE_ACCESS_INDICATOR`, confidence MEDIUM, details `matched: microsoft_remote_desktop`; under STANDARD the session is suspended and the client shows "Your session is suspended". **D:** the same event with `matched: anydesk`, although no AnyDesk exists on the machine: the match is on the name and nothing else. By the same rule a real tool under another name is not found. Because the session is already suspended when D arrives, D is recorded with no further action.
-- **Invigilator dashboard:** A: "Checks failed" and the check row. C and D: an alert, the incident "Remote access indicator", the state "Suspended".
+  - **D, name matching only (optional).** In the examination, after part C, press Win+R, type `%TEMP%\anydesk.exe`, press Enter. Wait 30 seconds. This starts an ordinary command prompt under another name; nothing is installed.
+  - **Then clear the suspension** as in section 3.7: **Emergency exit**; close Remote Desktop Connection and the renamed command prompt; look at Notepad (W-13 step 5) and at the saved pictures (W-15 step 8); read the events of the sitting so far on the portal; start the timed commands of W-20 part A; **Return to the examination**; **Approve recovery**. Both tools must be closed before the return, or they are reported again on entry and the session is suspended again, as W-19 part A showed.
+- **Expected:** **A, fresh sign-in over Remote Desktop:** **Action needed**, "This is a Remote Desktop session. Sign in at the computer itself." (`remoteSession` in `platform/windows.ts`). **A, existing local session taken over:** the code reads `SESSIONNAME` from its own environment; if Windows leaves that variable as `Console` for a session that began locally, the line says "local console session" and the remote session is **not** detected. Record what it says. **C:** within about 20 seconds `REMOTE_ACCESS_INDICATOR`, confidence MEDIUM, details `matched: microsoft_remote_desktop`, with a `reason` that does **not** end "Already running when examination mode was entered."; under STANDARD the session is suspended and the client shows "Your session is suspended". **D:** the same event with `matched: anydesk`, although no AnyDesk exists on the machine: the match is on the name and nothing else. By the same rule a real tool under another name is not found. Because the session is already suspended when D arrives, D is recorded with no further action. **After the clearing:** the window goes full-screen once, no remote-access event is sent, and the session is active.
+- **Invigilator dashboard:** A: "Checks failed" and the check row. C and D: an alert, the incident "Remote access indicator", the state "Suspended". After the clearing: "Awaiting recovery", then "Writing".
 - **Observed:** ______
 - **Evidence:** ______
 - **Result:** Not run. Part A is Blocked by external requirements without a second computer.
-- **Known limitations:** Section 6.2. In particular: the session is checked before the examination only; a tool already running when examination mode is entered is not reported (W-05); a tool reported once is not reported again in the same entry; browser-based remote control and screen sharing are invisible to the name list.
+- **Known limitations:** Section 6.2. In particular: the Remote Desktop session itself and the virtual machine are checked before the examination only, and nothing runs those two probes again, not on a later entry and not after a restart; a tool reported once is not reported again in the same entry; the match is on the process name only; browser-based remote control and screen sharing are invisible to the name list. What has changed: a listed tool that is already running when examination mode is entered is now reported on entry unless the checks of this launch had reported it (W-05, W-19).
 
 ### W-19 Emergency exit and return
 
 - **OS and application version:** ______
-- **Mechanism:** not a protection: the guarantee that a student is never locked in. Leaving is **DETECTED** and returning needs staff.
-- **Preconditions:** W-06, session active (not suspended; if it is, this test also clears it).
-- **Steps:**
+- **Mechanism:** not a protection: the guarantee that a student is never locked in. Leaving is **DETECTED** and returning needs staff. On return the client **DETECTS** again whatever listed tool is still running.
+- **Preconditions:** W-06. The session is suspended, as W-05 left it; the emergency exit works from a suspended session and from an active one. Remote Desktop Connection is still open from W-05.
+- **Steps, part A (return with the tool still running):**
   1. Press **Emergency exit**. Type a reason. Press **Leave now**. Time from the click to the window being released.
   2. Note: is the taskbar back, can other windows be brought in front, does the window have its normal frame, can it be resized and minimised?
-  3. While the window is released: look at Notepad (W-13 step 5) and at the saved pictures (W-15 step 8); read the **Security events** of the sitting so far on the portal; **close Remote Desktop Connection**; for W-18 part D run `Copy-Item $env:SystemRoot\System32\cmd.exe $env:TEMP\anydesk.exe` in PowerShell.
+  3. While the window is released: on the portal, as the invigilator, open CS001 and read **Timeline** and **Security events** for W-05 (is there a remote-access event from the start of the examination, and was the session suspended?). For W-18 part D run `Copy-Item $env:SystemRoot\System32\cmd.exe $env:TEMP\anydesk.exe` in PowerShell. **Leave Remote Desktop Connection open.**
   4. In the client press **Return to the examination**. Read the screen.
-  5. As the invigilator open CS001 and press **Approve recovery**. Watch the client.
-- **Expected (`emergencyExit` in `src/exam/runtime.ts`; `leave` in `electron/examMode.ts`):** (1) The work is saved, the server is told, and the window is released, normally within a second or two. (2) Everything is back to an ordinary window; **You have left the examination** is shown. (4) The examination screen opens **without** full-screen mode, locked with "Waiting for an invigilator"; **Examination mode** shows "Not active". (5) Within a few seconds the lock clears and the window goes full-screen again, once, without flicker.
-- **Invigilator dashboard:** an alert for `EMERGENCY_EXIT` (CONFIRMED, with the reason); state "Awaiting recovery"; after approval "Writing". The timeline shows both changes with their reasons.
-- **Observed:** ______
+  5. As the invigilator press **Approve recovery**. Watch the client for 30 seconds. Press **I understand** if a notice asks for it.
+- **Steps, part B (return with the tool closed):**
+  6. Press **Emergency exit** and **Leave now** again.
+  7. Close Remote Desktop Connection. Then, as the last thing before returning, go to Notepad and press Ctrl+A and Ctrl+C: this is the outside text for W-09. Copy nothing after this.
+  8. Press **Return to the examination**, then as the invigilator **Approve recovery**. Watch the client for 30 seconds.
+- **Expected (`emergencyExit` in `src/exam/runtime.ts`; `leave`, `apply` and `scan` in `electron/examMode.ts`):** (1) The work is saved, the server is told, and the window is released, normally within a second or two. (2) Everything is back to an ordinary window; **You have left the examination** is shown. (4) The examination screen opens **without** full-screen mode, locked with "Waiting for an invigilator"; **Examination mode** shows "Not active". (5) The lock clears and the window goes full-screen again, once, without flicker. This is a new entry, Remote Desktop Connection is still running and the checks never reported it, so it is reported a second time: `REMOTE_ACCESS_INDICATOR` with a `reason` ending "Already running when examination mode was entered.", and the session is suspended again within a few seconds. (8) The window goes full-screen once. Nothing listed is running, so no remote-access event is sent, and the session is active with no lock.
+- **Invigilator dashboard:** an alert for `EMERGENCY_EXIT` (CONFIRMED, with the reason) each time; state "Awaiting recovery", then "Writing" on approval. After step 5 a remote-access event and "Suspended". After step 8 "Writing". The timeline shows every change with its reason.
+- **Observed:** ______ (part A and part B separately)
 - **Evidence:** ______
 - **Result:** Not run
-- **Known limitations:** The release waits for the save (at most four seconds) and for the server's answer (at most five). With a server that neither answers nor refuses the connection, the window can therefore stay restricted for up to about nine seconds after **Leave now**; with the network plainly down it is immediate. The clock keeps running throughout. On return, tools already running are not reported (W-05).
+- **Known limitations:** The release waits for the save (at most four seconds) and for the server's answer (at most five). With a server that neither answers nor refuses the connection, the window can therefore stay restricted for up to about nine seconds after **Leave now**; with the network plainly down it is immediate. The clock keeps running throughout. If the recovery is approved before **Return to the examination** is pressed, step 4 has no "Waiting for an invigilator" screen to read: the client goes straight into examination mode, and by the code the report of step 5 is made in the same way. A tool the checks of this launch did report is not reported again on return.
 
 ### W-20 Network disconnection and reconnection
 
 - **OS and application version:** ______
 - **Mechanism:** not a protection. Work must survive; the interruption is **DETECTED** by the server as an operational fact.
-- **Preconditions:** W-06. **With the server on this same machine, switching Wi-Fi off does not interrupt anything**: the client talks to `127.0.0.1`. Part A imitates the outage by stopping the server. Part B is the real thing and needs a second computer.
+- **Preconditions:** the release at the end of W-18, with Remote Desktop Connection and the renamed command prompt closed. **With the server on this same machine, switching Wi-Fi off does not interrupt anything**: the client talks to `127.0.0.1`. Part A imitates the outage by stopping the server. Part B is the real thing and needs a second computer.
 - **Steps, part A (server outage, one machine):**
-  1. While the examination window is released (the release that clears the suspension of W-18, or W-19 step 3), open a fourth PowerShell terminal and paste the block below. It waits three minutes, stops whatever listens on port 8000, waits 75 seconds and starts the server again in that terminal. It was written for this document and has not been run.
-  2. Go back into the examination (**Return to the examination**, **Approve recovery**). Type a line of code and wait for **Autosave: Saved**. Then keep typing a new line every few seconds, watching **Connection** and **Autosave**, and note the time of every change until the connection is back and **Autosave** shows **Saved**.
-  3. When the window is next released, read the fourth terminal for the two times it printed, and on the portal read the **Code** section: are the lines typed during the outage there?
+  1. While the examination window is released at the end of W-18, open a fourth PowerShell terminal and paste the block below. It waits three minutes, stops whatever listens on port 8000, waits 75 seconds and starts the server again in that terminal. It was written for this document and has not been run.
+  2. Go back into the examination. This is the return that ends W-18, not another one: **Return to the examination**, then **Approve recovery**. Type a line of code and wait for **Autosave: Saved**. Then keep typing a new line every few seconds, watching **Connection** and **Autosave**, and note the time of every change until the connection is back and **Autosave** shows **Saved**.
+  3. When the window is next gone (after the kill in W-21), read the fourth terminal for the two times it printed, and on the portal read the **Code** section: are the lines typed during the outage there?
   4. In arrangement A none of this is needed: press Ctrl+C in terminal 1 on the second display, wait a minute, press Up and Enter.
 
   ```powershell
@@ -781,7 +838,7 @@ paste blocked".
 - **Observed:** ______
 - **Evidence:** ______
 - **Result:** Not run. Part B is Blocked by external requirements without a second computer.
-- **Known limitations:** Part A is a server outage, not a network outage, and must not be reported as the Wi-Fi test. The block stops the server process abruptly, which is acceptable only because this is the manual-test database. Part B has never been attempted in any form; whether the packaged client can talk to a plain-`http` server on another host at all (the page is served from a secure origin) is unknown.
+- **Known limitations:** Part A is a server outage, not a network outage, and must not be reported as the Wi-Fi test. The block stops the server process abruptly, which is acceptable only because this is the manual-test database. Part B has never been attempted in any form; whether the packaged client can talk to a plain-`http` server on another host at all (the page is served from a secure origin) is unknown. The return in step 2 is a new entry into examination mode: a listed tool left running at that moment is reported and the session is suspended before the outage begins, which spoils this test. An interruption of the connection does not cause a new entry, and nothing is scanned again because of it. One path this test does not produce on purpose: a renewal of the sign-in whose answer is lost on the way, so that the server has replaced the token and the client has not heard. The client repeats such a renewal with the same random key and the server recognises the repeat, where before it treated it as a copied token and signed the student out (ADR-028 in `ARCHITECTURAL_DECISIONS.md`). That path is covered by unit tests of the client and by server tests only.
 
 ### W-21 Forced closure from Task Manager
 
@@ -805,18 +862,19 @@ paste blocked".
 
 - **OS and application version:** ______
 - **Mechanism:** server-side. **PREVENTS** the student from simply carrying on after a restart.
-- **Preconditions:** W-21.
+- **Preconditions:** W-21. No listed tool running (Remote Desktop Connection and the renamed command prompt were closed at the end of W-18).
 - **Steps:**
   1. Start **SecureC Exam** again. Sign in as CS001 with the same credential. Enter `DEMO26`, **Join**.
   2. Read the screen. Try to type in the editor. Note **Examination mode** and whether the window is full-screen.
   3. As the invigilator open CS001: read **Timeline** and **Security events**. Press **Approve recovery** with a reason.
-  4. Watch the client. Note the time remaining against what it was before the kill.
-- **Expected (`join` in `services/backend/app/services/sessions.py`, the branch for a changed launch identifier):** (2) The examination screen opens in an ordinary window, locked with "Waiting for an invigilator"; **Examination mode** "Not active"; typing is impossible. (3) The server recorded `APPLICATION_CRASHED` (MEDIUM, "application restarted during the examination") and `SESSION_RECOVERY_REQUESTED`, and the state is "Awaiting recovery". (4) After approval the lock clears and the window enters full-screen mode once. The deadline is unchanged: the time lost is lost.
-- **Invigilator dashboard:** the two events; neither is enforced. State "Awaiting recovery", then "Writing".
+  4. Watch the client for 30 seconds. Note the time remaining against what it was before the kill.
+  5. Optional, after W-23, and it costs one more suspension to clear: kill the application again (Win+R, `taskkill /F /T /IM "SecureC Exam.exe"`), start `mstsc`, then repeat steps 1 to 4. Afterwards clear the suspension as in section 3.7, closing Remote Desktop Connection.
+- **Expected (`join` in `services/backend/app/services/sessions.py`, the branch for a changed launch identifier; `scan` in `electron/examMode.ts`):** (2) The examination screen opens in an ordinary window, locked with "Waiting for an invigilator"; **Examination mode** "Not active"; typing is impossible. (3) The server recorded `APPLICATION_CRASHED` (MEDIUM, "application restarted during the examination") and `SESSION_RECOVERY_REQUESTED`, and the state is "Awaiting recovery". (4) After approval the lock clears and the window enters full-screen mode once. No checks have run in this launch, so on this entry the client reports **every** listed tool that is running and any display over the limit; with nothing listed running, nothing is sent. The deadline is unchanged: the time lost is lost. (5) The same, and this time `REMOTE_ACCESS_INDICATOR` arrives on entry with a `reason` ending "Already running when examination mode was entered.", and the session is suspended.
+- **Invigilator dashboard:** the two events of step 3; neither is enforced. State "Awaiting recovery", then "Writing". In step 5 additionally the remote-access event and "Suspended".
 - **Observed:** ______
 - **Evidence:** ______
 - **Result:** Not run
-- **Known limitations:** No preflight runs on recovery, on the same or on another installation: nothing re-checks for a virtual machine, a remote session, displays or running tools at that point. The invigilator's check of the person and the machine is the control.
+- **Known limitations:** No preflight runs on recovery, on the same or on another installation. Listed tools and the number of displays are reported on entry (step 4), but **nothing checks again for a virtual machine or a Remote Desktop session**: those two probes belong to the checks before the examination and to nothing else. The invigilator's check of the person and the machine remains the control for them.
 
 ### W-23 Code preserved
 
@@ -826,15 +884,15 @@ paste blocked".
 - **Steps:**
   1. Before approval: is the first line (saved before the kill) in the editor? Which of the numbered lines typed up to the kill are there? Read **Autosave**.
   2. On the portal, **Code** section for CS001: which lines does the server hold?
-  3. After approval: read **Autosave** again without typing. Check the portal again.
+  3. After approval: wait ten seconds **without typing**. Read **Autosave** again. Check the portal again.
   4. Add a new line, `// after recovery`, and leave it there. Wait ten seconds. Check **Autosave** and the portal a third time.
   5. Press **Compile** (needs terminal 2). The result does not matter: the request carries the text.
-- **Expected:** the first line is there. Of the numbered lines, all are there except possibly the last one or two: the local copy is written every two seconds (`autosave_local_ms`), so up to about two seconds of typing before the kill can be lost. **Read this carefully:** lines that were on this computer but had not reached the server are sent while the session is still "Awaiting recovery", and the server stores such a revision as quarantined, not as the student's work (`_QUARANTINE_STATES` in `services/backend/app/services/revisions.py`). The client then stops offering it (the `QUARANTINED` branch in `src/exam/autosave.ts`). After approval the text is in the editor, **Autosave** may show "Held", and the server's accepted copy may still be the older one until the student changes the text, runs it or submits. Step 4 or step 5 sends it. Record what steps 2 and 3 show.
-- **Invigilator dashboard:** the **Code** section; possibly a quarantined revision listed below it.
+- **Expected:** the first line is there. Of the numbered lines, all are there except possibly the last one or two: the local copy is written every two seconds (`autosave_local_ms`), so up to about two seconds of typing before the kill can be lost. Lines that were on this computer but had not reached the server are sent while the session is still "Awaiting recovery"; the server keeps such a revision as a held copy and does not yet count it as the student's work (`_QUARANTINE_STATES` in `services/backend/app/services/revisions.py`), so in steps 1 and 2 **Autosave** may show "Held" and the portal may still show the older text. **After approval, without any typing,** the client offers that work again (`reofferHeld` in `src/exam/autosave.ts`, called from `applySessionState`), the server accepts it, **Autosave** returns to "Saved" and the portal's **Code** section shows the recovered lines. Step 3 is the test of that. Steps 4 and 5 then only confirm that ordinary saving continues.
+- **Invigilator dashboard:** the **Code** section, with the recovered lines after step 3; a held copy may be listed below it. If there was work to recover, an `OFFLINE_REVISIONS_SYNCED` event is expected after step 3 (source `server:revisions`), because the client marks that work as written while not synchronised (`save_revisions` in `services/backend/app/api/v1/sessions.py`); it is recorded and never enforced.
 - **Observed:** ______
 - **Evidence:** ______
 - **Result:** Not run
-- **Known limitations:** If the expectation above is confirmed, recovered work that the student does not touch again reaches the server only with the final submission. A student who is finalised by the server while offline would then be missing it, and staff would have to use the quarantined copy. This is reported as an observation to verify, not as a confirmed defect.
+- **Known limitations:** None known after the fix described here; this test is its first check on a real machine. The observation recorded here earlier was confirmed as a defect by a server test and fixed on both sides: the client now offers recovered work again as soon as the session is active (`reofferHeld`), and the server counts a held copy when the same text is sent again by a session that accepts changes, so the final submission no longer leaves it out (`services/backend/tests/test_readiness_findings.py`).
 
 ### W-24 Final submission and receipt
 
@@ -981,11 +1039,11 @@ not part of the runtime scan. It is a property of how the process was started, s
 becomes remote afterwards is not noticed by it. It knows nothing about any other remote-access
 product. It has never run inside a remote session.
 
-**Signal 2: process names from a fixed list.** `tasklist /FO CSV /NH` is run at the checks and
-then every 20 seconds during the examination (`RUNTIME_SCAN_MS`). The names are lower-cased,
-`.exe` is removed, and they are compared on the laptop with `CATALOGUE` in
-`platform/processes.ts`. Only the label of a match is reported; the list itself is discarded. The
-remote-access entries are:
+**Signal 2: process names from a fixed list.** `tasklist /FO CSV /NH` is run at the checks, once
+on every entry into examination mode, and then every 20 seconds during the examination
+(`RUNTIME_SCAN_MS`). The names are lower-cased, `.exe` is removed, and they are compared on the
+laptop with `CATALOGUE` in `platform/processes.ts`. Only the label of a match is reported; the
+list itself is discarded. The remote-access entries are:
 
 | Label | Application names matched | Background service names (not a violation alone) | Names taken as "session in progress" |
 | --- | --- | --- | --- |
@@ -1010,18 +1068,48 @@ verify"; nothing matched is a pass that means "none of the listed applications i
 nothing more. During the examination a match is sent as `REMOTE_ACCESS_INDICATOR` at confidence
 MEDIUM: an indicator, not proof.
 
+**What is reported, and when** (`notePreflight`, `apply` and `scan` in `electron/examMode.ts`).
+
+- *At the checks:* every match, as the result of the Remote access or Prohibited applications
+  check. The main process remembers which tools these checks matched and how many displays they
+  counted (`runClientPreflight` hands this over through `noteSeen`).
+- *On every entry into examination mode* (the start, a return after an emergency exit, an approved
+  recovery): every listed tool that is running, **except** one that the last checks of this launch
+  had already matched. The reason given ends "Already running when examination mode was
+  entered." If the checks could not read the list of programs, or no checks have run since the
+  application was started (the case after a restart during the examination), everything listed
+  that is running is reported. The same rule applies to displays: a count over the limit is
+  reported on entry unless it is the count the last checks saw.
+- *During the examination:* a tool that appears, within about 20 seconds.
+- Within one entry a tool is reported once. Closing it and starting it again does not produce a
+  second report until examination mode has been left and entered again.
+
+Until 2026-11-26 the scan on entry reported nothing, on the assumption that the checks had dealt
+with whatever was running; a tool started in the waiting room, or before returning from a crash,
+was never reported. That is what the second item replaces.
+
+**How the report on entry reaches the server.** The main process sends its reports to the page as
+messages, and the preload keeps nothing for a listener that is not there yet. The page therefore
+starts listening (`listen` in `src/exam/runtime.ts`) before it asks for examination mode, whether
+the examination screen is opened for a session that is already active (the start from the waiting
+room, a late entry) or for one that is waiting for approval. Until 2026-12-01 it started listening
+only after its first request to enter had been answered, and a report made during that first
+entry was lost. A unit test with a stand-in bridge covers the arrival in the page; the unit tests
+of the main process cover what is sent. The two have not been run together: W-05 and W-17 step 4
+do that for the first entry, W-19 part A and W-22 for a later one.
+
 **What is not detected.**
 
 - A tool that is not on the list, and any listed tool running under another name.
 - Remote control or screen sharing inside a browser tab, and a browser extension.
 - Whether a session is actually in progress, for every tool except the two that have a
   session-only process name.
-- An incoming Remote Desktop connection made after the checks.
-- A listed tool that was already running when examination mode was entered: the first scan is a
-  baseline and reports nothing (W-05). After a crash or an emergency exit there is no preflight
-  before that baseline.
-- A background service that is present with no application open, during the examination: services
-  are left out of the runtime scan.
+- A Remote Desktop session that begins after the checks, and a virtual machine after the checks:
+  those two probes run at the checks and nowhere else, not on a later entry and not after a
+  restart.
+- A listed tool that the checks reported and staff let through: it is not reported again on entry.
+- A background service that is present with no application open, on entry and during the
+  examination: services are left out of both scans.
 - A tool that was reported once, closed and started again in the same entry.
 - A process hidden from an unprivileged `tasklist`.
 - Hardware: a KVM-over-IP device, or anything between the laptop and its screen and keyboard.
@@ -1054,6 +1142,8 @@ text. All of this has been exercised only with constructed events.
 Entering applies, in this order: capture exclusion, not minimisable, not maximisable, not
 resizable, always on top at the `screen-saver` level, kiosk, focus. The client then waits up to
 two seconds for the window to report kiosk mode and says "Active, not full screen" if it does not.
+On every entry it also counts the displays and scans the running programs once, and reports what
+the checks of this launch had not reported (section 6.2).
 Leaving withdraws each of them and removes every observer. `leave()` is called on final
 submission, on emergency exit, when the server ends the session, when sign-in ends, when the
 page's process dies, when the window stops responding, when the window closes and when the
@@ -1062,10 +1152,15 @@ system, so there is nothing to undo.
 
 ### 6.6 Defects fixed while preparing these tests
 
-Found by reading the code. Each has a unit test that fails without the fix (checked by removing
-each fix in turn). None has been observed or confirmed in the real application; the manual test
-named is where that happens. The end-to-end suite has not been run since these changes and must be
-run before the installer is rebuilt for anyone but the tester.
+The first seven rows were found by reading the code while this document was written. Each has a
+unit test that fails without the fix (checked by removing each fix in turn). The eighth and ninth
+were made later on 2026-11-26, after tests W-23 and W-05 of this document had described them as
+gaps. The tenth was made on 2026-12-01, after this document had recorded it as a doubt about the
+ninth. These three have unit tests; whether those fail without the fix was not checked for this
+document. None of the ten has been observed or confirmed in the real application; the manual test
+named is where that happens. After all ten the client's unit tests passed (180 in 7 files) and
+the end-to-end suite was run again (2 passed), on Windows 11 build 26200 on 2026-12-01; the
+installer identified in section 1 was built from that source.
 
 | Where | What was wrong | Manual test |
 | --- | --- | --- |
@@ -1076,47 +1171,75 @@ run before the installer is rebuilt for anyone but the tester.
 | `src/exam/runtime.ts` | A late answer to a request made before the end (a heartbeat overtaken by the submission) could put the window back into examination mode on the receipt screen and restart the heartbeat | W-25, W-26 |
 | `src/exam/runtime.ts`, `src/exam/eventQueue.ts` | After a focus loss the editor stayed locked for good, and **Continue the examination** did nothing, if the server answered the report as a duplicate (its first answer having been lost) or refused it | W-20 |
 | `electron/examMode.ts`, `contentProtectionSupport` | The checks said "The examination window is excluded from screen capture" before anything had been applied, and also when the policy switched the feature off. On macOS the check was reported as a pass although the application cannot tell | W-04, W-06 |
+| `src/exam/autosave.ts` (`reofferHeld`), `src/exam/runtime.ts` (`appliedState`) | Work recovered from the laptop after a crash was sent while the session awaited recovery, kept by the server as a held copy, and then not offered again once the recovery was approved; it reached the server only with the next edit, run or submission. It is now offered again as soon as the session is active | W-23 |
+| `electron/examMode.ts` (`notePreflight`, `apply`, `scan`), `electron/preflight.ts` (`noteSeen`), `electron/main.ts` | The first scan on entering examination mode reported nothing, so a listed tool started after the checks (in the waiting room, or before returning from a crash or an emergency exit) was never reported, and neither was a display connected after the checks. The main process now reports on entry whatever the checks of this launch had not reported. Covered by 6 tests in `tests/unit/examMode.test.ts` and 1 in `tests/unit/mainProcess.test.ts`, all on the main-process side | W-05, W-17, W-19, W-22 |
+| `src/exam/runtime.ts` (`start`, new `listen`) | The page started listening for the main process's reports only after its first request to enter examination mode had been answered. What the main process found during that entry (the report of the row above, at the start of the examination and at a late entry) was sent to a page that was not listening yet, and lost. The page now listens before it asks. Covered by the test "reports to the server what the main process finds while examination mode is being entered" in `tests/unit/examRuntime.test.ts`, with a stand-in bridge and a stand-in server | W-05, W-17 |
+
+Three changes were made on the server on 2026-11-26, with tests in
+`services/backend/tests/test_readiness_findings.py`; they are listed here because this document
+described what they replace:
+
+- A copy held while the session awaited recovery now counts when the same text is sent again by a
+  session that accepts changes, so a final submission no longer leaves recovered work out.
+- A preflight pass is cleared when the student joins from another launch or another installation
+  before the start; entering the waiting room then answers `PREFLIGHT_REQUIRED` until the checks
+  have passed again (section 10.4).
+- A repeated event report is answered with its category. The client no longer depends on that
+  (sixth row above), so the two changes do not rely on each other.
+
+One further change, made late on 2026-11-26 in the client (`src/api/client.ts`), in the portal and
+on the server, is not a row above because no test in this document reaches it on purpose: a
+renewal of the sign-in that got no answer is repeated with the same random key, and the server
+recognises the repeat. Before, the repeat looked like a copied token and the student was signed
+out and released from examination mode by a network fault (ADR-028 in
+`ARCHITECTURAL_DECISIONS.md`). It is covered by a unit test of the client ("repeats a renewal whose
+answer was lost with the same key, and uses a new key for the next renewal" in
+`tests/unit/clientLogic.test.ts`) and by server tests in `services/backend/tests/test_auth.py`,
+and by nothing else: the outage in the end-to-end suite cancels requests inside the client, so no
+answer is ever lost there.
 
 ---
 
 ## 7. macOS template
 
 No macOS build exists and the adapter (`platform/macos.ts`) has never executed. Every row is
-**Untested**, for both hardware types. Build and prerequisites: `docs/PACKAGING_GUIDE.md`. Run the
+**Blocked by external requirements**, for both hardware types: on 2026-11-26 the project owner
+postponed macOS testing and development until a Mac is available. Nothing has been run, so every
+row is also untested. Build and prerequisites: `docs/PACKAGING_GUIDE.md`. Run the
 tests in the order given in section 3.7, using the same fields, and number them M-xx. "Expected" below is
 the design only.
 
 | ID | Test | Apple Silicon | Intel | What the code is written to do on macOS, and what differs from Windows |
 | --- | --- | --- | --- | --- |
-| M-01 | Installation from the DMG | Untested | Untested | Unsigned or un-notarised builds are refused by Gatekeeper; a signed and notarised build is a precondition, not something to work around |
-| M-02 | Start-up and server address | Untested | Untested | As W-02. A menu bar with an Edit menu exists on macOS so that copy and paste events are raised at all |
-| M-03 | Sign-in | Untested | Untested | As W-03 |
-| M-04 | Preflight | Untested | Untested | Operating system from `sw_vers` (macOS 12 or later). Virtual machine from `sysctl kern.hv_vmm_present`. Remote access: always "unable to verify" for the session. Screen-capture protection: "unable to verify", never a pass |
-| M-05 | Tool started in the waiting room | Untested | Untested | As W-05 |
-| M-06 | Real full-screen mode | Untested | Untested | Electron kiosk mode on macOS is expected to hide the Dock and the menu bar and to disable switching between applications. If that holds, switching is prevented, which is stronger than Windows. Unverified |
-| M-07 | Cmd+Tab | Untested | Untested | Foreground application from `lsappinfo`. Whether Cmd+Tab works at all in kiosk mode is the first thing to record |
-| M-08 | Mission Control, Spotlight, Notification Centre, Force Quit (Cmd+Option+Esc) | Untested | Untested | Classified as system surfaces by bundle identifier |
-| M-09 | External paste from TextEdit (Cmd+V) | Untested | Untested | As W-09, mechanism `cmd+v`; also Edit, Paste from the menu bar if it is reachable |
-| M-10 | Context-menu paste | Untested | Untested | As W-10; also Control-click |
-| M-11 | Drag-and-drop of text | Untested | Untested | As W-11 |
-| M-12 | Drag-and-drop of a file | Untested | Untested | As W-12 |
-| M-13 | Internal copy and paste | Untested | Untested | As W-13 |
-| M-14 | Closing the window (Cmd+Q, Cmd+W, the red button) | Untested | Untested | Cmd+Q and the application menu's Quit go through the same refusal as Alt+F4 |
-| M-15 | Capture exclusion (Cmd+Shift+3, 4, 5; QuickTime; a screen-share picker) | Untested | Untested | The window is marked `NSWindowSharingNone`. Electron documents that applications using ScreenCaptureKit "will capture your window despite" it. Expect the window to be **visible** in captures on current macOS; record per tool |
-| M-16 | Lock, sleep, resume | Untested | Untested | As W-16 |
-| M-17 | Second display, Sidecar, AirPlay mirroring | Untested | Untested | Count only. Mirroring may not change the count |
-| M-18 | Remote access (Screen Sharing, a listed tool, a renamed process) | Untested | Untested | Session: unable to verify. `screensharingd` is on the list as a session-in-progress name |
-| M-19 | Emergency exit and return | Untested | Untested | As W-19. The Dock and menu bar must come back |
-| M-20 | Network disconnection | Untested | Untested | As W-20 |
-| M-21 | Forced closure (Force Quit, `kill -9`) | Untested | Untested | The Dock, menu bar and application switching must come back by themselves. This is the test that matters most on macOS: kiosk mode changes presentation options of the session |
-| M-22 | Authorised recovery | Untested | Untested | As W-22 |
-| M-23 | Code preserved | Untested | Untested | Recovery copies encrypted through the Keychain; note any Keychain prompt |
-| M-24 | Submission and receipt | Untested | Untested | As W-24 |
-| M-25 | Release of restrictions | Untested | Untested | As W-25 |
-| M-26 | No monitoring afterwards | Untested | Untested | No `lsappinfo` or `ps` children after submission |
-| M-27 | Removal (drag to Bin) | Untested | Untested | `~/Library/Application Support/SecureC Exam` remains and must be deleted by hand; check for Keychain entries and login items |
-| M-28 | Virtual machine | Untested | Untested | As W-28 |
-| M-29 | Privacy prompts | Untested | Untested | The application is written to need no Accessibility, Screen Recording or Full Disk Access permission. Any prompt is a finding |
+| M-01 | Installation from the DMG | Blocked by external requirements | Blocked by external requirements | Unsigned or un-notarised builds are refused by Gatekeeper; a signed and notarised build is a precondition, not something to work around |
+| M-02 | Start-up and server address | Blocked by external requirements | Blocked by external requirements | As W-02. A menu bar with an Edit menu exists on macOS so that copy and paste events are raised at all |
+| M-03 | Sign-in | Blocked by external requirements | Blocked by external requirements | As W-03 |
+| M-04 | Preflight | Blocked by external requirements | Blocked by external requirements | Operating system from `sw_vers` (macOS 12 or later). Virtual machine from `sysctl kern.hv_vmm_present`. Remote access: always "unable to verify" for the session. Screen-capture protection: "unable to verify", never a pass |
+| M-05 | Tool started in the waiting room | Blocked by external requirements | Blocked by external requirements | As W-05 |
+| M-06 | Real full-screen mode | Blocked by external requirements | Blocked by external requirements | Electron kiosk mode on macOS is expected to hide the Dock and the menu bar and to disable switching between applications. If that holds, switching is prevented, which is stronger than Windows. Unverified |
+| M-07 | Cmd+Tab | Blocked by external requirements | Blocked by external requirements | Foreground application from `lsappinfo`. Whether Cmd+Tab works at all in kiosk mode is the first thing to record |
+| M-08 | Mission Control, Spotlight, Notification Centre, Force Quit (Cmd+Option+Esc) | Blocked by external requirements | Blocked by external requirements | Classified as system surfaces by bundle identifier |
+| M-09 | External paste from TextEdit (Cmd+V) | Blocked by external requirements | Blocked by external requirements | As W-09, mechanism `cmd+v`; also Edit, Paste from the menu bar if it is reachable |
+| M-10 | Context-menu paste | Blocked by external requirements | Blocked by external requirements | As W-10; also Control-click |
+| M-11 | Drag-and-drop of text | Blocked by external requirements | Blocked by external requirements | As W-11 |
+| M-12 | Drag-and-drop of a file | Blocked by external requirements | Blocked by external requirements | As W-12 |
+| M-13 | Internal copy and paste | Blocked by external requirements | Blocked by external requirements | As W-13 |
+| M-14 | Closing the window (Cmd+Q, Cmd+W, the red button) | Blocked by external requirements | Blocked by external requirements | Cmd+Q and the application menu's Quit go through the same refusal as Alt+F4 |
+| M-15 | Capture exclusion (Cmd+Shift+3, 4, 5; QuickTime; a screen-share picker) | Blocked by external requirements | Blocked by external requirements | The window is marked `NSWindowSharingNone`. Electron documents that applications using ScreenCaptureKit "will capture your window despite" it. Expect the window to be **visible** in captures on current macOS; record per tool |
+| M-16 | Lock, sleep, resume | Blocked by external requirements | Blocked by external requirements | As W-16 |
+| M-17 | Second display, Sidecar, AirPlay mirroring | Blocked by external requirements | Blocked by external requirements | Count only. Mirroring may not change the count |
+| M-18 | Remote access (Screen Sharing, a listed tool, a renamed process) | Blocked by external requirements | Blocked by external requirements | Session: unable to verify. `screensharingd` is on the list as a session-in-progress name |
+| M-19 | Emergency exit and return | Blocked by external requirements | Blocked by external requirements | As W-19. The Dock and menu bar must come back |
+| M-20 | Network disconnection | Blocked by external requirements | Blocked by external requirements | As W-20 |
+| M-21 | Forced closure (Force Quit, `kill -9`) | Blocked by external requirements | Blocked by external requirements | The Dock, menu bar and application switching must come back by themselves. This is the test that matters most on macOS: kiosk mode changes presentation options of the session |
+| M-22 | Authorised recovery | Blocked by external requirements | Blocked by external requirements | As W-22 |
+| M-23 | Code preserved | Blocked by external requirements | Blocked by external requirements | Recovery copies encrypted through the Keychain; note any Keychain prompt |
+| M-24 | Submission and receipt | Blocked by external requirements | Blocked by external requirements | As W-24 |
+| M-25 | Release of restrictions | Blocked by external requirements | Blocked by external requirements | As W-25 |
+| M-26 | No monitoring afterwards | Blocked by external requirements | Blocked by external requirements | No `lsappinfo` or `ps` children after submission |
+| M-27 | Removal (drag to Bin) | Blocked by external requirements | Blocked by external requirements | `~/Library/Application Support/SecureC Exam` remains and must be deleted by hand; check for Keychain entries and login items |
+| M-28 | Virtual machine | Blocked by external requirements | Blocked by external requirements | As W-28 |
+| M-29 | Privacy prompts | Blocked by external requirements | Blocked by external requirements | The application is written to need no Accessibility, Screen Recording or Full Disk Access permission. Any prompt is a finding |
 
 ## 8. Ubuntu template
 
@@ -1183,11 +1306,11 @@ been run on that platform and recorded in section 12.
 | Screen capture by software on the same machine | Untested | Untested | Untested | Untested | Unsupported | Unsupported | W-15 |
 | Screen capture by camera, capture hardware or a hypervisor host | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | none |
 | Remote Desktop style session | Untested | Untested | Unsupported | Unsupported | Untested | Untested | W-18 A |
-| Remote-access tools on the name list | Untested | Untested | Untested | Untested | Untested | Untested | W-18 B, C |
+| Remote-access tools on the name list: at the checks, on entry, and when they appear | Untested | Untested | Untested | Untested | Untested | Untested | W-04, W-05, W-19 A, W-18 C, W-22 |
 | Remote-access tools not on the list, renamed, or in a browser | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | Unsupported | W-18 D |
 | Screen-sharing and recording tools on the name list | Untested | Untested | Untested | Untested | Untested | Untested | W-04, W-18 |
-| Virtual machine | Untested | Untested | Untested | Untested | Untested | Untested | W-28 |
-| Second display | Untested | Untested | Untested | Untested | Untested | Untested | W-17 |
+| Virtual machine (at the checks only) | Untested | Untested | Untested | Untested | Untested | Untested | W-28 |
+| Second display: at the checks, on entry, and on a change | Untested | Untested | Untested | Untested | Untested | Untested | W-17 |
 | Window closing | Untested | Untested | Untested | Untested | Untested | Untested | W-14 |
 | Process termination | Untested | Untested | Untested | Untested | Untested | Untested | W-21, W-22 |
 | Screen lock | Untested | Untested | Untested | Untested | Unsupported | Unsupported | W-16 |
@@ -1199,6 +1322,13 @@ been run on that platform and recorded in section 12.
 
 "Windows 10" has no machine: every Windows 10 cell is Blocked by external requirements as well as
 Untested.
+
+Both macOS columns are Blocked by external requirements as well as Untested: on 2026-11-26 the
+project owner postponed macOS testing and development until a Mac is available. The cells keep
+the five words of this table so that they can be filled in later.
+
+The row for a Remote Desktop style session covers the checks before the examination only; nothing
+looks for one after that, on any platform.
 
 ### 9.2 Designed as
 
@@ -1216,11 +1346,11 @@ seen on a real examination window.
 | Copying text out | Prevented | The same | The same | The same |
 | Software screen capture | Prevented for capture through the operating system, within the limits of section 6.1 | Not relied on: reported as unable to verify | Unsupported | Unsupported |
 | Capture by camera, hardware, hypervisor host | Unsupported | Unsupported | Unsupported | Unsupported |
-| Remote session | Partially detected: at the checks, from one environment variable | Unsupported (reported as unable to verify) | Partially detected: xrdp and forwarded displays | The same |
-| Listed remote-access tools | Partially detected: by name, when they appear | The same | The same | The same |
+| Remote session | Partially detected: at the checks only, from one environment variable | Unsupported (reported as unable to verify) | Partially detected: xrdp and forwarded displays, at the checks only | The same |
+| Listed remote-access tools | Partially detected, by name: at the checks, on every entry into examination mode (unless the checks of that launch had reported the tool), and when one appears during the examination. Once per entry | The same | The same | The same |
 | Unlisted or renamed tools, browser sharing | Unsupported | Unsupported | Unsupported | Unsupported |
-| Virtual machine | Detected at the checks | Detected at the checks | Detected at the checks | Detected at the checks |
-| Second display | Detected at the checks and on change | The same | The same | The same |
+| Virtual machine | Detected at the checks only | Detected at the checks only | Detected at the checks only | Detected at the checks only |
+| Second display | Detected at the checks, on entry (unless the checks saw the same count) and on a change | The same | The same | The same |
 | Window closing | Prevented during the examination (turned into the emergency exit) | The same | The same | The same |
 | Process termination | Detected by missing heartbeats; return needs staff | The same | The same | The same |
 | Screen lock | Partially detected: only with a loss of focus | The same | Unsupported | Unsupported |
@@ -1313,27 +1443,37 @@ the laboratory.
 - Every grant is written to the audit log with the check and the reason.
 - A waiver has no expiry and there is no way to withdraw one through the application; it lasts
   until the examination's records are deleted by the retention job.
-- A waiver covers the checks only. The same condition detected during the examination is still
-  reported and still enforced: a student with a waiver for a second display gets the display
-  warning if the display is connected after the start.
+- A waiver covers the checks only. What the waived checks themselves reported is not reported a
+  second time when examination mode is entered: a second display, or a listed tool, that the
+  checks saw and staff let through produces no event on entry. Anything that differs from what
+  the checks saw is reported and enforced like for anyone else: a display connected after the
+  checks, a display disconnected and connected again during the examination, a listed tool that
+  the checks did not see.
 
 ### 10.4 Gaps
 
-Stated exactly; none was changed.
+Stated exactly. The second was closed on the server on 2026-11-26 and the third was narrowed in
+the client the same day; the others stand.
 
 1. **The statuses are the client's word.** The server re-derives only the display count and the
    clock offset from the numbers the client sends. A modified client can report a pass for
    anything. This is acknowledged in `docs/THREAT_MODEL.md`.
-2. **A pass is not tied to the installation that produced it.** If a session is still in
-   `PREFLIGHT_PENDING` with a recorded pass and the student joins again from another launch or
-   another installation, the pass is kept: `join` in `sessions.py` clears `preflight_passed_at`
-   only for a session that was in the waiting room or had already failed. For up to 900 seconds a
-   client that skips the checks could enter on it. The application as built always runs the checks
-   again after joining, so this needs a modified client, which could lie anyway.
-3. **Nothing is checked after the start.** Approving a recovery returns the session to
-   `EXAM_ACTIVE` with no preflight (`approve_recovery` in `api/v1/staff.py`), on the same or on a
-   different installation (`join`, the branch for a different application instance). The
-   invigilator's inspection is the only control at that point.
+2. **Closed: a pass is now tied to the launch that produced it.** Before, a session still in
+   `PREFLIGHT_PENDING` with a recorded pass kept that pass when the student joined again from
+   another launch or another installation, and for up to 900 seconds a client that skipped the
+   checks could enter on it. `join` in `sessions.py` now clears `preflight_passed_at` whenever the
+   launch or the installation differs and the examination has not started for that student;
+   entering the waiting room then answers `PREFLIGHT_REQUIRED` until the checks have passed
+   again (`test_a_preflight_pass_does_not_carry_over_to_another_launch_before_the_start` in
+   `services/backend/tests/test_readiness_findings.py`; read, not run for this document).
+3. **No preflight runs after the start.** Approving a recovery returns the session to
+   `EXAM_ACTIVE` with no checks (`approve_recovery` in `api/v1/staff.py`), on the same or on a
+   different installation (`join`, the branch for a different application instance). Since
+   2026-11-26 the client reports, each time it enters examination mode, the listed tools that are
+   running and a display count over the limit (section 6.2). It
+   does **not** look again for a virtual machine or a Remote Desktop session: those two probes run
+   at the checks and nowhere else. For them the invigilator's inspection is the only control at
+   that point.
 4. **The interface says the wrong person.** The client's assistance text and
    `docs/STUDENT_GUIDE.md` say an invigilator can grant an exception. The server lets only those
    who manage the examination do so.
@@ -1343,8 +1483,9 @@ Stated exactly; none was changed.
 ## 11. Supervised laboratory arrangement
 
 For students whose own computer cannot satisfy a mandatory requirement, and, until sections 7 and
-8 have been run, for **every** student on macOS or Linux in a graded examination: on those
-platforms the client is Implemented but untested.
+8 have been run, for **every** student on macOS or Linux in a graded examination. On macOS the
+client is Blocked by external requirements: the project owner postponed macOS testing and
+development on 2026-11-26 until a Mac is available. On Linux it is Implemented but untested.
 
 ### 11.1 Who is sent to the laboratory
 
@@ -1390,6 +1531,10 @@ failed"; the student's page lists the failed check under **Pre-examination check
    under **Extensions and exceptions** with a reason that would make sense to an auditor a year
    later, for example "second display, accommodation ref. 2026-114, seen by I. Invigilator".
 4. The student presses **Run checks again** and continues.
+5. What a waiver does afterwards (section 10.3): the waived condition, as the checks reported it,
+   produces no event when the examination starts. A change does: a waived second display that is
+   unplugged and connected again during the examination raises the display warning like for
+   anyone else. Tell the student to leave the arrangement as it was when the checks ran.
 
 ### 11.4 What the invigilator records
 
@@ -1426,7 +1571,7 @@ Fill in as tests are run. Do not change a row to anything but "Not run" without 
 | Installer build time | |
 | Server | development configuration, SQLite, demonstration data |
 | Policy | STANDARD. Departures from the defaults (section 3.5): warnings before suspension raised from 2 to 20 for sitting 1; CS001 given 180 additional minutes. Any other change: ______ |
-| End-to-end suite run on the rebuilt source (section 3.2) | |
+| End-to-end suite on the source the installer was built from | 2 passed on 2026-12-01 for the build in section 1. If you rebuilt: ______ |
 
 | ID | Test | Result | Date | Notes |
 | --- | --- | --- | --- | --- |
@@ -1434,7 +1579,7 @@ Fill in as tests are run. Do not change a row to anything but "Not run" without 
 | W-02 | Start-up and server address | Not run | | |
 | W-03 | Sign-in | Not run | | |
 | W-04 | Preflight | Not run | | |
-| W-05 | Tool started in the waiting room | Not run | | |
+| W-05 | Tool started in the waiting room is reported on entry | Not run | | |
 | W-06 | Real full-screen examination mode | Not run | | |
 | W-07 | Alt+Tab switching | Not run | | |
 | W-08 | Windows key and other system surfaces | Not run | | |
@@ -1448,7 +1593,7 @@ Fill in as tests are run. Do not change a row to anything but "Not run" without 
 | W-16 | Screen lock, sleep and resume | Not run | | |
 | W-17 | Second display | Not run | | |
 | W-18 | Remote-access detection | Not run | | Part A: Blocked by external requirements without a second computer |
-| W-19 | Emergency exit and return | Not run | | |
+| W-19 | Emergency exit and return | Not run | | Part A (tool still running) and part B (tool closed) |
 | W-20 | Network disconnection and reconnection | Not run | | Part B: Blocked by external requirements without a second computer |
 | W-21 | Forced closure from Task Manager | Not run | | |
 | W-22 | Authorised recovery after the crash | Not run | | |
@@ -1459,7 +1604,7 @@ Fill in as tests are run. Do not change a row to anything but "Not run" without 
 | W-27 | Uninstall leaves nothing persistent | Not run | | |
 | W-28 | Virtual machine | Blocked by external requirements | | No virtual machine |
 | All | Windows 10 | Blocked by external requirements | | No Windows 10 machine |
-| M-01 to M-29 | macOS, Apple Silicon and Intel | Blocked by external requirements | | No Mac, no signing identity, no build |
+| M-01 to M-29 | macOS, Apple Silicon and Intel | Blocked by external requirements | | Postponed by the project owner on 2026-11-26 until a Mac is available. No Mac, no signing identity, no build |
 | U-01 to U-28 | Ubuntu, X11 and Wayland | Blocked by external requirements | | No Linux host, no build |
 
 When the Windows 11 rows are filled in, copy the outcome into `docs/TESTING_REPORT.md` and change

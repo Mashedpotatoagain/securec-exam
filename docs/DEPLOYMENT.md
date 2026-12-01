@@ -52,8 +52,9 @@ Step-by-step production deployment of SecureC Exam using the files in `infrastru
 The database, Redis, the scheduler and the internal API therefore have no route to the outside.
 The backend containers run as a non-root user with a read-only root file system, all capabilities
 dropped and `no-new-privileges`. The Docker socket is mounted nowhere. On the worker host,
-`docker-compose.worker.yml` runs one privileged `worker` service with a private cgroup namespace, a
-1 GB `tmpfs` for sandbox boxes and a read-only mount of `worker-ca/` for an optional private authority.
+`docker-compose.worker.yml` runs one `worker` service with eight capabilities, a writable cgroup
+tree and a private cgroup namespace (not `privileged`; section 9), a 1 GB `tmpfs` for sandbox boxes
+and a read-only mount of `worker-ca/` for an optional private authority.
 
 ## 2. Variables in `.env`
 
@@ -254,7 +255,8 @@ client also polls, so a missed push delays a result and never loses it.
   `SECUREC_INTERNAL_CA_BUNDLE=/etc/securec/ca/<file>.pem` in the worker's `.env` and restart the
   worker. That bundle alone is then trusted for this connection, and the worker refuses to start if
   the file is missing. Never set `SECUREC_VERIFY_TLS=0` instead: this link carries the worker
-  token. Written but not run.
+  token. In the validation run the worker verified the listener's certificate this way, with
+  the bundle of a throw-away authority.
 
 ## 9. Worker virtual machine
 
@@ -330,9 +332,11 @@ compile time, and a compile bomb. Every line must say `PASS`.
   that no escape exists. Keep the VM dedicated and firewalled, and re-run the self-test after every
   kernel, container-runtime or `isolate` change.
 
-Because this module has never executed, expect the first `selftest` to find defects in
-`worker/sandbox/isolate.py`, `isolate.conf` or the entry point. Fix the cause of a failing probe;
-do not work around it.
+In the validation run the self-test passed 19 of 19 probes in the container on Ubuntu 24.04.5
+(kernel 6.8) with `isolate` 2.7, and the sandbox host suite passed inside the container as well
+([DEPLOYMENT_VALIDATION.md](DEPLOYMENT_VALIDATION.md), section 3, row 11). That is one kernel and
+one Docker version: run `scripts/deploy/validate-worker.sh` on your own worker host. If a probe
+fails there, fix the cause; do not work around it.
 
 ## 10. Institutional sign-in
 
@@ -391,11 +395,15 @@ through the proxy from the students' network at the expected class size and conf
 
 ## 12. Scaling
 
-- **API processes.** Each `api` container is one process. Add replicas with `--scale api=N`. The
-  proxy is configured to look the name `api` up again every ten seconds (`resolver` and
-  `resolve` in `nginx.conf`), so new replicas should be picked up without a reload. That
-  behaviour is taken from the nginx documentation and has not been observed; if requests still
-  go only to the old replicas, reload `proxy`.
+- **API processes.** Each `api` container is one process. Add replicas with
+  `$COMPOSE up -d --no-deps --no-recreate --scale api=N api`. The proxy looks the name `api` up
+  again every ten seconds (`resolver` and `resolve` in `nginx.conf`) and needs no reload. In the
+  validation run, going to two and to four replicas, every replica was serving within that
+  time and no request failed.
+- **Remove replicas only outside examinations.** Going from four replicas to one, about one
+  request in forty was answered 504 after six seconds: until its next look-up the proxy still
+  holds the addresses of the removed containers, and a request caught on one of them when the
+  look-up happens is not retried. Clients retry, but do not do this while students are working.
 - **Redis is what makes more than one API process correct.** WebSocket messages published in one
   process reach sockets held by another through Redis publish/subscribe, and rate-limit counters are
   shared through Redis. Production refuses to start without it. Redis holds nothing durable; if it
@@ -457,6 +465,10 @@ Redis exporters. The application exposes no `/metrics` endpoint; no alert rules 
 **Logs.** The backend writes one JSON object per request to standard output with a request id, path,
 status and duration; the id is also returned in `X-Request-ID` and in every error body, so a
 student's error message can be matched to a log line. Student program output is never logged.
+Query strings are never logged, by the proxy or by the backend: sign-in redirects carry one-time
+codes there. The web server inside the backend containers is therefore started with
+`--no-access-log`; its own access log would print them, as the first validation run showed. Keep
+that option if you change the command.
 
 **Upgrade.** Never during an examination.
 
@@ -506,7 +518,9 @@ Nothing below was done during development. Each item closes a specific gap.
 ## 15. Corrections made after review, and what remains open
 
 A review of the deployment files by reading them found the defects below. Each has been corrected.
-**None of the corrections has been run**: treat the table as things to watch during the rehearsal.
+These, a second review and the first real run of the deployment are accounted for one by one in
+[DEPLOYMENT_VALIDATION.md](DEPLOYMENT_VALIDATION.md): what the run confirmed, what it contradicted,
+and the ten further defects only the run could show.
 
 | Where | What was wrong | What it does now |
 | --- | --- | --- |

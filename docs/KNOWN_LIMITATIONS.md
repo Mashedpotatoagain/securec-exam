@@ -74,12 +74,24 @@ warn or refuse, and the build has no application icon.
 
 ## 2. Not verified on the target platforms
 
-- **macOS client:** never run. Adapter and kiosk behaviour unverified.
+- **macOS client:** Blocked by external requirements: on 2026-11-26 the project
+  owner postponed macOS testing and development until a Mac is available. Never
+  run. Adapter and kiosk behaviour unverified.
 - **Linux client (X11 and Wayland):** never run.
 - **Windows 10:** never run (Windows 11 only).
 - **Virtual-machine detection:** never run inside a virtual machine, on any
   platform. The parsers are unit-tested against recorded identity strings.
 - **Remote-session detection:** never run inside a remote session.
+- **The report made on entering examination mode** (a listed tool that is
+  already running, or a display over the limit, that the checks of the same
+  launch had not reported; added on 2026-11-26, and corrected on 2026-12-01 so
+  that the page is listening when the report is made at the first entry):
+  unit-tested in two halves, what the client's main process sends and that the
+  page passes it on to the server. The two have not been run together, and no
+  listed tool was ever running in an end-to-end run; manual test W-05 in
+  `docs/MANUAL_PLATFORM_TESTS.md` is the first time they are. The
+  virtual-machine and remote-session checks are not part of this report: they
+  run before the examination and never again.
 - **Institutional sign-on:** tested against a fake identity provider written for
   the tests. Never against Keycloak, Microsoft Entra ID, Google Workspace or any
   real provider. Claim names and group mapping may need adjusting.

@@ -27,9 +27,10 @@
 # The self-test uses box 890 and the host suite boxes 900 to 905, so a worker
 # that is running on this host with boxes from 0 is not disturbed.
 #
-# STATUS: Implemented but untested. Written on a Windows machine with no Linux
-# host. Checked there only for shell syntax and by running it under Git Bash,
-# where it stops at "not Linux". No step below has been executed.
+# STATUS: run on 2026-11-26 on one host, a KVM guest with Ubuntu 24.04.5 and
+# kernel 6.8 set up by setup-worker-host.sh. See docs/SANDBOX_VALIDATION.md for
+# the results. Not run on any other host, and it cannot run inside the worker
+# container (no systemd there; see that document).
 
 set -uo pipefail
 
@@ -243,9 +244,10 @@ self_test() {
 
 run_pytest() {  # run_pytest <files...> : fails on any failure, error or skip
   local output status
-  printf '\n$ python -m pytest -p no:cacheprovider -v -rs %s\n' "$*"
+  # -vv: the worker's pyproject.toml asks for quiet output, so it takes two to get one line per test.
+  printf '\n$ python -m pytest -p no:cacheprovider -vv -rs %s\n' "$*"
   output="$(cd "${WORKER_DIR}" && SECUREC_ISOLATE_PATH="${ISOLATE}" SECUREC_GCC_PATH="${GCC}" SECUREC_REQUIRE_ISOLATE_HOST=1 \
-      "${PYTHON}" -m pytest -p no:cacheprovider -v -rs "$@" 2>&1)"; status=$?
+      "${PYTHON}" -m pytest -p no:cacheprovider -vv -rs "$@" 2>&1)"; status=$?
   printf '%s\n' "${output}"
   echo "(exit status of pytest: ${status})"
   [ "${status}" -eq 0 ] || return 1
@@ -263,7 +265,19 @@ host_suite() { run_pytest tests/test_isolate_host.py; }
 
 main() {
   echo "SecureC Exam: sandbox validation"
+  echo "command: $0"
+  echo "date (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "host: $(hostname 2>/dev/null) (user $(id -un), uid $(id -u)), booted $(uptime -s 2>/dev/null || echo unknown)"
+  echo "system: $( (. /etc/os-release 2>/dev/null && printf '%s' "${PRETTY_NAME:-unknown}") || printf unknown)"
+  echo "kernel: $(uname -r)"
+  echo "cgroup: $(stat -fc %T /sys/fs/cgroup 2>/dev/null || echo unknown) on /sys/fs/cgroup"
+  echo "gcc: $("${GCC}" --version 2>/dev/null | head -n 1 || echo 'not installed')"
+  echo "isolate: $("${ISOLATE}" --version 2>/dev/null | head -n 1 || echo 'not installed')"
+  echo "isolate tag and commit: $(cat /opt/securec-worker/isolate.installed 2>/dev/null || echo 'no record')"
   echo "evidence file: ${EVIDENCE_FILE}"
+
+  heading "0. host state"
+  show bash "${SCRIPT_DIR}/check-host-state.sh"; record "host is as setup-worker-host.sh left it (check-host-state.sh)" $?
 
   heading "1. isolate installation"
   check_installation; record "1. isolate ${EXPECTED_ISOLATE##* } installed as its documentation requires" $?

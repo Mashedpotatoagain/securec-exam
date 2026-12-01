@@ -231,7 +231,9 @@ def join(
                 "or ask an invigilator.",
             )
         session.client_instance_id = client_instance_id
-        if state in (S.EXAM_ACTIVE, S.TEMPORARILY_DISCONNECTED):
+        # A suspended session too: without this it moved to the other device silently, and an
+        # invigilator who then resumed it would not have known the machine had changed.
+        if state in (S.EXAM_ACTIVE, S.TEMPORARILY_DISCONNECTED, S.EXAM_SUSPENDED):
             state_machine.transition(
                 db, session, S.RECOVERY_PENDING, ActorType.STUDENT, user.id,
                 "Resumed on a different application instance",
@@ -258,6 +260,14 @@ def join(
                 db, exam, session, EventCategory.SESSION_RECOVERY_REQUESTED, Confidence.CONFIRMED,
                 "server:launch-change", {"reason": "application restarted"}, enforce=False,
             )
+
+    elif session.client_launch_id != client_launch_id and state == S.EXAM_SUSPENDED:
+        # Suspended already, so nothing changes for the student; the restart is still part of
+        # the record an invigilator reads before resuming the session.
+        incidents.record_event(
+            db, exam, session, EventCategory.APPLICATION_CRASHED, Confidence.MEDIUM,
+            "server:launch-change", {"reason": "application restarted while the session was suspended"}, enforce=False,
+        )
 
     if S(session.state) in PRE_EXAM_STATES and session.state != S.PREFLIGHT_PENDING.value:
         # A new launch or device before the start repeats the checks.

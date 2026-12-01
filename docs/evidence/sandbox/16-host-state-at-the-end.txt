@@ -1,0 +1,30 @@
+command: bash /home/securec/src/scripts/sandbox/check-host-state.sh
+date (UTC): 2026-11-26T17:51:06Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+booted: 2026-11-26 17:48:52   now: 2026-11-26 17:51:06   kernel: 6.8.0-147-generic
+
+ok      isolate program (/usr/local/bin/isolate): root 4755
+ok      isolate version: The process isolator 2.7 [v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3]
+ok      isolate accepts its configuration: isolate --check-config exit 0
+ok      isolate.service: enabled, active
+ok      isolate's control group: /sys/fs/cgroup/isolate.slice/isolate.service
+ok      controllers enabled for boxes: cpuset memory
+ok      box directory (/var/local/lib/isolate): tmpfs rw,nosuid,nodev,relatime,size=1048576k,mode=755,inode64
+ok      var-local-lib-isolate.mount: enabled, active
+ok      kernel.core_pattern: core
+ok      apport.service: disabled
+ok      fs.protected_hardlinks: 1
+ok      fs.protected_symlinks: 1
+ok      kernel.dmesg_restrict: 1
+ok      swap areas in use: 0
+ok      /sys/fs/cgroup: cgroup2fs
+
+HOST STATE: as set up
+----- exit status: 0 -----

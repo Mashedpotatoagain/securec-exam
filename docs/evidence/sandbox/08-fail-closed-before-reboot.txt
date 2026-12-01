@@ -1,0 +1,219 @@
+command: bash /home/securec/src/scripts/sandbox/check-fail-closed.sh
+date (UTC): 2026-11-26T15:51:27Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+
+======================================================================
+Control: on the healthy host the same production worker passes its self-test and asks for work
+======================================================================
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate python -m worker   (stopped with SIGTERM once it has asked for work)
+    | 2026-11-26 15:51:27,913 INFO securec.worker worker fail-closed-check starting: sandbox=isolate api=https://localhost:34679
+    | 2026-11-26 15:51:33,605 INFO securec.worker self-test: passed (19 probes, 0 failed, sandbox=isolate)
+    | 2026-11-26 15:51:33,613 INFO httpx HTTP Request: POST https://localhost:34679/internal/v1/worker/heartbeat "HTTP/1.0 200 OK"
+    | 2026-11-26 15:51:33,888 INFO securec.worker stopping after the current jobs finish
+    | 2026-11-26 15:51:34,615 INFO httpx HTTP Request: POST https://localhost:34679/internal/v1/worker/claim "HTTP/1.0 200 OK"
+worker exit status: 0
+the server recorded: heartbeats=1 passed=1 failed=0 claims=1
+    server < {"path": "/internal/v1/worker/heartbeat", "bearer_token_sent": true, "sandbox": "isolate", "selftest_passed": true, "isolating": true, "selftest": {"passed": true, "total": 19, "failed": [], "isolation_probes": 9}}
+-- control: a healthy production worker passes its self-test and asks for work: Passed
+
+======================================================================
+1. The two development settings are present
+======================================================================
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate SECUREC_SANDBOX=dev-unsafe SECUREC_ALLOW_UNSAFE_DEV_RUNNER=1 python -m worker
+    | 2026-11-26 15:51:34,711 ERROR securec.worker configuration: the dev-unsafe sandbox provides no isolation and cannot run in production
+    | 2026-11-26 15:51:34,711 ERROR securec.worker configuration: SECUREC_ALLOW_UNSAFE_DEV_RUNNER must not be set in production
+worker exit status: 2
+the server recorded: heartbeats=0 passed=0 failed=0 claims=0
+the development runner was not started (its announcement is not in the log)
+-- 1. development runner asked for, with its switch: Passed
+
+======================================================================
+2. The switch for the development runner is set, the sandbox is isolate
+======================================================================
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate SECUREC_SANDBOX=isolate SECUREC_ALLOW_UNSAFE_DEV_RUNNER=1 python -m worker
+    | 2026-11-26 15:51:34,802 ERROR securec.worker configuration: SECUREC_ALLOW_UNSAFE_DEV_RUNNER must not be set in production
+worker exit status: 2
+the server recorded: heartbeats=0 passed=0 failed=0 claims=0
+the development runner was not started (its announcement is not in the log)
+-- 2. the switch alone: Passed
+
+======================================================================
+3. isolate is not installed (the program has been moved away)
+======================================================================
+isolate on PATH now: none; at /usr/local/bin/isolate: absent
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate SECUREC_SANDBOX=isolate python -m worker
+    | 2026-11-26 15:51:34,906 ERROR securec.worker cannot start the sandbox: isolate was not found at /usr/local/bin/isolate
+worker exit status: 2
+the server recorded: heartbeats=0 passed=0 failed=0 claims=0
+the development runner was not started (its announcement is not in the log)
+-- 3. isolate missing: Passed
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate python -m worker
+    | 2026-11-26 15:51:35,000 ERROR securec.worker cannot start the sandbox: isolate was not found at /usr/local/bin/isolate
+worker exit status: 2
+the server recorded: heartbeats=0 passed=0 failed=0 claims=0
+the development runner was not started (its announcement is not in the log)
+-- 3b. isolate missing, sandbox setting left at its default: Passed
+
+======================================================================
+4. isolate is installed but its control group is gone (isolate.service stopped)
+======================================================================
+isolate.service: inactive
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate SECUREC_SANDBOX=isolate python -m worker
+    | 2026-11-26 15:51:35,144 INFO securec.worker worker fail-closed-check starting: sandbox=isolate api=https://localhost:34679
+    | 2026-11-26 15:51:35,145 ERROR securec.worker could not reset the sandbox after an earlier run: could not reset the boxes left by an earlier worker: box 890: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe hello FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe stdin_scanf_fgets_getchar FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe math_library FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe nonzero_exit FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe segmentation_fault FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe division_by_zero FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe compile_error FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe compile_warning FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe infinite_loop FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe output_flood FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe sleep_past_wall_limit FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe memory_exhaustion FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe fork_bomb FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,170 ERROR securec.worker self-test probe network_access FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,171 ERROR securec.worker self-test probe host_file_access FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,171 ERROR securec.worker self-test probe environment_and_identity FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,171 ERROR securec.worker self-test probe other_processes_invisible FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,171 ERROR securec.worker self-test probe compile_time_host_include FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,171 ERROR securec.worker self-test probe compile_bomb FAILED: could not open a box: isolate --init failed: Control group root /sys/fs/cgroup/isolate.slice/isolate.service does not exist
+    | 2026-11-26 15:51:35,171 INFO securec.worker self-test: FAILED (19 probes, 19 failed, sandbox=isolate)
+    | 2026-11-26 15:51:35,176 INFO httpx HTTP Request: POST https://localhost:34679/internal/v1/worker/heartbeat "HTTP/1.0 200 OK"
+    | 2026-11-26 15:51:35,176 ERROR securec.worker this worker will not accept jobs because its sandbox self-test failed
+worker exit status: 2
+the server recorded: heartbeats=1 passed=0 failed=1 claims=0
+    server < {"path": "/internal/v1/worker/heartbeat", "bearer_token_sent": true, "sandbox": "isolate", "selftest_passed": false, "isolating": true, "selftest": {"passed": false, "total": 19, "failed": ["hello", "stdin_scanf_fgets_getchar", "math_library", "nonzero_exit", "segmentation_fault", "division_by_zero", "compile_error", "compile_warning", "infinite_loop", "output_flood", "sleep_past_wall_limit", "memory_exhaustion", "fork_bomb", "network_access", "host_file_access", "environment_and_identity", "other_processes_invisible", "compile_time_host_include", "compile_bomb"], "isolation_probe
+the development runner was not started (its announcement is not in the log)
+-- 4. isolate.service stopped: Passed
+
+======================================================================
+5. isolate is installed but the memory controller is missing from its control group
+======================================================================
+controllers for isolate's boxes now: cpuset
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate SECUREC_SANDBOX=isolate python -m worker
+    | 2026-11-26 15:51:35,382 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,397 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,412 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,427 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,441 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,455 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,469 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,484 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,499 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,515 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,530 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,545 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,559 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,574 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,588 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,602 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,617 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,631 ERROR securec.worker.isolate isolate failed during compile in box 890 (exit status 2): Cannot write /sys/fs/cgroup/isolate.slice/isolate.service/box-890/memory.max: No such file or directory
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe hello FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe stdin_scanf_fgets_getchar FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe math_library FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe nonzero_exit FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe segmentation_fault FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe division_by_zero FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe compile_error FAILED: expected a compile error, got UNAVAILABLE
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe compile_warning FAILED: expected a warning, got UNAVAILABLE with 0 warnings
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe infinite_loop FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe output_flood FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe sleep_past_wall_limit FAILED: did not compile: UNAVAILABLE The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe memory_exhaustion FAILED: memory was not limited: UNAVAILABLE
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe fork_bomb FAILED: process creation was not limited: UNAVAILABLE
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe network_access FAILED: did not compile: The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe host_file_access FAILED: did not compile: The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe environment_and_identity FAILED: did not compile: The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe other_processes_invisible FAILED: did not compile: The sandbox reported an internal error.
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe compile_time_host_include FAILED: the compiler did not get as far as refusing the file: UNAVAILABLE 'The sandbox reported an internal error.'
+    | 2026-11-26 15:51:35,633 ERROR securec.worker self-test probe compile_bomb FAILED: the compiler stopped, but not because of a limit: UNAVAILABLE 'The sandbox reported an internal error.'
+    | 2026-11-26 15:51:35,633 INFO securec.worker self-test: FAILED (19 probes, 19 failed, sandbox=isolate)
+    | 2026-11-26 15:51:35,639 INFO httpx HTTP Request: POST https://localhost:34679/internal/v1/worker/heartbeat "HTTP/1.0 200 OK"
+    | 2026-11-26 15:51:35,639 ERROR securec.worker this worker will not accept jobs because its sandbox self-test failed
+worker exit status: 2
+the server recorded: heartbeats=1 passed=0 failed=1 claims=0
+    server < {"path": "/internal/v1/worker/heartbeat", "bearer_token_sent": true, "sandbox": "isolate", "selftest_passed": false, "isolating": true, "selftest": {"passed": false, "total": 19, "failed": ["hello", "stdin_scanf_fgets_getchar", "math_library", "nonzero_exit", "segmentation_fault", "division_by_zero", "compile_error", "compile_warning", "infinite_loop", "output_flood", "sleep_past_wall_limit", "memory_exhaustion", "fork_bomb", "network_access", "host_file_access", "environment_and_identity", "other_processes_invisible", "compile_time_host_include", "compile_bomb"], "isolation_probe
+the development runner was not started (its announcement is not in the log)
+-- 5. memory controller missing: Passed
+
+======================================================================
+6. isolate is installed but the box directory cannot be written
+======================================================================
+box directory: ro
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate SECUREC_SANDBOX=isolate python -m worker
+    | 2026-11-26 15:51:35,800 INFO securec.worker worker fail-closed-check starting: sandbox=isolate api=https://localhost:34679
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe hello FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe stdin_scanf_fgets_getchar FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe math_library FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe nonzero_exit FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe segmentation_fault FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe division_by_zero FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe compile_error FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe compile_warning FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe infinite_loop FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe output_flood FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe sleep_past_wall_limit FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe memory_exhaustion FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe fork_bomb FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe network_access FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe host_file_access FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe environment_and_identity FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe other_processes_invisible FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe compile_time_host_include FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 ERROR securec.worker self-test probe compile_bomb FAILED: could not open a box: isolate --init failed: Cannot create directory /var/local/lib/isolate/890: Read-only file system
+    | 2026-11-26 15:51:35,834 INFO securec.worker self-test: FAILED (19 probes, 19 failed, sandbox=isolate)
+    | 2026-11-26 15:51:35,838 INFO httpx HTTP Request: POST https://localhost:34679/internal/v1/worker/heartbeat "HTTP/1.0 200 OK"
+    | 2026-11-26 15:51:35,839 ERROR securec.worker this worker will not accept jobs because its sandbox self-test failed
+worker exit status: 2
+the server recorded: heartbeats=1 passed=0 failed=1 claims=0
+    server < {"path": "/internal/v1/worker/heartbeat", "bearer_token_sent": true, "sandbox": "isolate", "selftest_passed": false, "isolating": true, "selftest": {"passed": false, "total": 19, "failed": ["hello", "stdin_scanf_fgets_getchar", "math_library", "nonzero_exit", "segmentation_fault", "division_by_zero", "compile_error", "compile_warning", "infinite_loop", "output_flood", "sleep_past_wall_limit", "memory_exhaustion", "fork_bomb", "network_access", "host_file_access", "environment_and_identity", "other_processes_invisible", "compile_time_host_include", "compile_bomb"], "isolation_probe
+the development runner was not started (its announcement is not in the log)
+-- 6. box directory read-only: Passed
+
+======================================================================
+7. isolate is broken AND the development settings are present
+======================================================================
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://localhost:34679 SECUREC_INTERNAL_CA_BUNDLE=/tmp/tmp.N1dzWKFCAH/certificate.pem SECUREC_WORKER_ID=fail-closed-check SECUREC_WORKER_CONCURRENCY=1 SECUREC_FIRST_BOX_ID=890 SECUREC_ISOLATE_PATH=/usr/local/bin/isolate SECUREC_SANDBOX=dev-unsafe SECUREC_ALLOW_UNSAFE_DEV_RUNNER=1 python -m worker
+    | 2026-11-26 15:51:35,968 ERROR securec.worker configuration: the dev-unsafe sandbox provides no isolation and cannot run in production
+    | 2026-11-26 15:51:35,968 ERROR securec.worker configuration: SECUREC_ALLOW_UNSAFE_DEV_RUNNER must not be set in production
+worker exit status: 2
+the server recorded: heartbeats=0 passed=0 failed=0 claims=0
+the development runner was not started (its announcement is not in the log)
+-- 7. isolate.service stopped, development runner asked for: Passed
+
+======================================================================
+Afterwards: everything is restored and the full self-test passes
+======================================================================
+isolate: present; isolate.service: active; box directory: rw; controllers: cpuset memory
+    | [PASS] isolation  compile_time_host_include: ok
+    | [PASS] isolation  compile_bomb: ok
+    | 19/19 probes passed
+-- afterwards: host restored, self-test passes: Passed
+
+======================================================================
+RESULT
+======================================================================
+Passed   control: a healthy production worker passes its self-test and asks for work
+Passed   1. development runner asked for, with its switch
+Passed   2. the switch alone
+Passed   3. isolate missing
+Passed   3b. isolate missing, sandbox setting left at its default
+Passed   4. isolate.service stopped
+Passed   5. memory controller missing
+Passed   6. box directory read-only
+Passed   7. isolate.service stopped, development runner asked for
+Passed   afterwards: host restored, self-test passes
+
+OVERALL: Passed
+----- exit status: 0 -----

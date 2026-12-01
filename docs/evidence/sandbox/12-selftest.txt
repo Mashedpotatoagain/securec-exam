@@ -1,0 +1,32 @@
+command: env -i PATH=/usr/local/bin:/usr/bin:/bin SECUREC_ENV=test SECUREC_SANDBOX=isolate SECUREC_FIRST_BOX_ID=890 /opt/securec-worker/venv/bin/python -m worker.selftest
+date (UTC): 2026-11-26T17:50:00Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+[PASS] functional hello: ok
+[PASS] functional stdin_scanf_fgets_getchar: ok
+[PASS] functional math_library: ok
+[PASS] functional nonzero_exit: ok
+[PASS] functional segmentation_fault: ok
+[PASS] functional division_by_zero: ok
+[PASS] functional compile_error: ok
+[PASS] functional compile_warning: ok
+[PASS] functional infinite_loop: ok
+[PASS] functional output_flood: ok
+[PASS] isolation  sleep_past_wall_limit: ok
+[PASS] isolation  memory_exhaustion: ok
+[PASS] isolation  fork_bomb: ok
+[PASS] isolation  network_access: ok
+[PASS] isolation  host_file_access: ok
+[PASS] isolation  environment_and_identity: ok
+[PASS] isolation  other_processes_invisible: ok
+[PASS] isolation  compile_time_host_include: ok
+[PASS] isolation  compile_bomb: ok
+19/19 probes passed
+----- exit status: 0 -----

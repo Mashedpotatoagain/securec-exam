@@ -1,0 +1,129 @@
+SecureC Exam deployment validation
+started (UTC): 20261126T173833Z
+project: securec-validate    steps: teardown    destructive steps allowed: 1
+
+=== preflight: host, tools and refusals
+
+$ uname -a
+Linux securec-app 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[exit status 0] operating system
+
+$ sh -c cat\ /etc/os-release\ 2\>/dev/null\ \|\ head\ -n\ 4
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+[exit status 0] distribution
+
+$ sh -c nproc\ 2\>/dev/null\ \|\|\ echo\ unknown
+6
+[exit status 0] processors
+
+$ sh -c free\ -m\ 2\>/dev/null\ \|\|\ echo\ unknown
+               total        used        free      shared  buff/cache   available
+Mem:            7939         983        4389          24        2901        6955
+Swap:              0           0           0
+[exit status 0] memory
+
+$ sh -c df\ -h\ /var/lib/docker\ 2\>/dev/null\ \|\|\ df\ -h\ .
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        38G  3.9G   34G  11% /
+[exit status 0] disk space for Docker
+
+$ sh -c git\ rev-parse\ HEAD\ 2\>/dev/null\;\ echo\ \"files\ changed\ since\ that\ revision:\ \$\(git\ status\ --porcelain\ 2\>/dev/null\ \|\ wc\ -l\)\"
+files changed since that revision: 0
+[exit status 0] source revision
+
+$ docker version --format client\ \{\{.Client.Version\}\}\ server\ \{\{.Server.Version\}\}
+client 29.10.1 server 29.10.1
+[exit status 0] Docker Engine
+  note              Docker: client 29.10.1 server 29.10.1
+
+$ docker compose version --short
+5.8.0
+[exit status 0] Docker Compose
+  note              Compose: 5.8.0
+
+$ sh -c stat\ -fc\ %T\ /sys/fs/cgroup\ 2\>/dev/null\ \|\|\ echo\ unknown
+cgroup2fs
+[exit status 0] cgroup version
+
+$ docker ps --all --filter label=com.docker.compose.project=securec-exam --format \{\{.Names\}\}
+
+[exit status 0] production projects on this host (expected: none)
+  note              public name exam.validation.test; worker listener name exam-internal.validation.test bound to 127.0.0.1; external address 10.0.2.15
+  PASS              host accepted for a validation run
+
+=== teardown: Remove everything this run created
+
+$ compose down --volumes --remove-orphans
+ Container securec-validate-proxy-1 Stopping 
+ Container securec-validate-scheduler-1 Stopping 
+ Container securec-validate-proxy-1 Stopped 
+ Container securec-validate-proxy-1 Removing 
+ Container securec-validate-proxy-1 Removed 
+ Container securec-validate-api-1 Stopping 
+ Container securec-validate-internal-1 Stopping 
+ Container securec-validate-admin-web-1 Stopping 
+ Container securec-validate-admin-web-1 Stopped 
+ Container securec-validate-admin-web-1 Removing 
+ Container securec-validate-admin-web-1 Removed 
+ Container securec-validate-scheduler-1 Stopped 
+ Container securec-validate-scheduler-1 Removing 
+ Container securec-validate-scheduler-1 Removed 
+ Container securec-validate-internal-1 Stopped 
+ Container securec-validate-internal-1 Removing 
+ Container securec-validate-internal-1 Removed 
+ Container securec-validate-api-1 Stopped 
+ Container securec-validate-api-1 Removing 
+ Container securec-validate-api-1 Removed 
+ Container securec-validate-db-1 Stopping 
+ Container securec-validate-redis-1 Stopping 
+ Container securec-validate-db-1 Stopped 
+ Container securec-validate-db-1 Removing 
+ Container securec-validate-db-1 Removed 
+ Container securec-validate-redis-1 Stopped 
+ Container securec-validate-redis-1 Removing 
+ Container securec-validate-redis-1 Removed 
+ Volume securec-validate_db-data Removing 
+ Network securec-validate_egress Removing 
+ Network securec-validate_edge Removing 
+ Network securec-validate_app Removing 
+ Network securec-validate_data Removing 
+ Volume securec-validate_db-data Removed 
+ Network securec-validate_edge Removed 
+ Network securec-validate_app Removed 
+ Network securec-validate_egress Removed 
+ Network securec-validate_data Removed 
+[exit status 0] docker compose down --volumes --remove-orphans
+  PASS              docker compose down --volumes --remove-orphans
+
+$ sh -c echo\ \"\$\(docker\ ps\ --all\ --quiet\ --filter\ \'label=com.docker.compose.project=securec-validate\'\ \|\ wc\ -l\ \|\ tr\ -d\ \'\ \'\)\ \$\(docker\ network\ ls\ --quiet\ --filter\ \'label=com.docker.compose.project=securec-validate\'\ \|\ wc\ -l\ \|\ tr\ -d\ \'\ \'\)\ \$\(docker\ volume\ ls\ --quiet\ --filter\ \'label=com.docker.compose.project=securec-validate\'\ \|\ wc\ -l\ \|\ tr\ -d\ \'\ \'\)\"
+0 0 0
+[exit status 0] no container, network or volume of the project is left
+  PASS              no container, network or volume of the project is left
+  note              removed .env.securec-validate and the sign-in details of the synthetic examination
+  note              removed the generated certificates
+  note              images were left in place (securec/backend:0.1.0, securec/admin-web:0.1.0 and the base images)
+
+=== results
+  1  Validate Compose configuration               Not run
+  2  Build the images                             Not run
+  3  Start the required services                  Not run
+  4  Apply database migrations                    Not run
+  5  Verify all health checks                     Not run
+  6  Verify reverse proxy routing                 Not run
+  7  Verify WebSocket forwarding                  Not run
+  8  Verify TLS configuration                     Not run
+  9  Verify private network isolation             Not run
+ 10  Verify production configuration validation   Not run
+ 11  Verify execution-worker isolation            Not run (never part of this script: run the worker self-test on the worker VM)
+ 12  Verify persistent storage                    Not run
+ 13  Verify service restart behaviour             Not run
+ 14  Verify database backup and restoration       Not run
+ 15  Verify operation from a second computer      Not run (a person does it; the checklist is in the 'second' step above)
+  -  extra: nginx -t on the three nginx files     Not run
+  -  extra: scale the API to 2, 4 and back to 1   Not run
+  -  extra: synthetic examination, sign-in, job    Not run
+
+evidence file: /home/securec/src/docs/evidence/deployment/validation-20261126T173833Z.txt

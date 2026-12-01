@@ -6,9 +6,11 @@ empty report is never a success, counters that belong to the box and not to the
 run, and what happens to a box when isolate fails.
 
 isolate is replaced by a stand-in that records the command line and writes a
-metadata file. The metadata texts below were written by hand from isolate's
-source; none was recorded from a real run. Whether isolate behaves as its source
-reads is checked only on a Linux host (``tests/test_isolate_host.py``).
+metadata file. Most metadata texts below were written by hand from isolate's
+source, before isolate had ever run. The section "reports recorded from a real
+run" is different: those are files isolate 2.7 really wrote on the validation
+host, and they agree with the hand-written ones. Whether isolate itself isolates
+is checked only on a Linux host (``tests/test_isolate_host.py``).
 """
 
 from __future__ import annotations
@@ -164,6 +166,107 @@ def test_compiler_killed_for_memory_says_so() -> None:
     assert result.outcome == base.COMPILE_ERROR and "memory limit" in result.diagnostics and not result.ok
     cancelled = classify_compile(_meta("exitcode:0\n"), _captured(0), True, "")
     assert "cancelled" in cancelled.diagnostics
+
+
+# ----- reports recorded from a real run ---------------------------------------------
+#
+# Unlike everything above, these were not written by hand. They are metadata files isolate 2.7
+# (commit 8f185bb3) produced on 2026-11-26 on Ubuntu 24.04.5, kernel 6.8.0-147, GCC 13.3.0, for the
+# programs of tests/host_programs.py, each with what the worker's process helper saw (exit status of
+# isolate, whether the output cap was hit). The outcome is the one the runner gave on that host.
+
+_OK = {"cg-mem": "6612", "csw-forced": "3", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1792", "time": "0.001", "time-wall": "0.001"}
+_CPU_LIMIT = {"cg-mem": "6720", "csw-forced": "7", "csw-voluntary": "4", "killed": "1", "max-rss": "1540",
+              "message": "Time limit exceeded", "status": "TO", "time": "1.600", "time-wall": "1.601"}
+_WALL_LIMIT = {"cg-mem": "6388", "csw-forced": "1", "csw-voluntary": "5", "killed": "1", "max-rss": "1540",
+               "message": "Time limit exceeded (wall clock)", "status": "TO", "time": "0.002", "time-wall": "1.600"}
+_MEMORY_KILL = {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "72", "csw-voluntary": "4", "exitsig": "9", "max-rss": "66944",
+                "message": "Caught fatal signal 9", "status": "SG", "time": "0.033", "time-wall": "0.033"}
+_FINE_AFTER_MEMORY_KILL = {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0",
+                           "max-rss": "1664", "time": "0.001", "time-wall": "0.001"}
+_CHILD_KILLED_FOR_MEMORY = {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "545", "csw-voluntary": "14", "exitcode": "0",
+                            "max-rss": "41344", "time": "0.088", "time-wall": "1.034"}
+_STOPPED_FOR_OUTPUT = {"cg-mem": "6964", "csw-forced": "0", "csw-voluntary": "3", "exitsig": "15", "killed": "1", "max-rss": "904",
+                       "message": "Interrupted", "status": "SG", "time": "0.008", "time-wall": "0.008"}
+_STOPPED_BY_CANCEL = {"cg-mem": "6768", "csw-forced": "0", "csw-voluntary": "3", "exitsig": "15", "killed": "1", "max-rss": "900",
+                      "message": "Interrupted", "status": "SG", "time": "0.001", "time-wall": "0.998"}
+_FILE_TOO_BIG = {"cg-mem": "6632", "csw-forced": "1", "csw-voluntary": "4", "exitsig": "25", "max-rss": "1664",
+                 "message": "Caught fatal signal 25", "status": "SG", "time": "0.001", "time-wall": "0.001"}
+_EXIT_3 = {"cg-mem": "6436", "csw-forced": "1", "csw-voluntary": "3", "exitcode": "3", "max-rss": "1412",
+           "message": "Exited with error status 3", "status": "RE", "time": "0.001", "time-wall": "0.000"}
+_SEGFAULT = {"cg-mem": "6956", "csw-forced": "1", "csw-voluntary": "4", "exitsig": "11", "max-rss": "1540",
+             "message": "Caught fatal signal 11", "status": "SG", "time": "0.001", "time-wall": "0.000"}
+# A fork bomb held to 8 processes, three runs in one box. The refused forks leave kernel memory behind
+# that is charged to the box: the first run reached the CPU limit, the second also had a process killed
+# for memory, the third was killed for memory outright.
+_FORK_BOMB_CPU = {"cg-mem": "131072", "csw-forced": "631", "csw-voluntary": "8", "killed": "1", "max-rss": "1540",
+                  "message": "Time limit exceeded", "status": "TO", "time": "3.975", "time-wall": "0.800"}
+_FORK_BOMB_CPU_AND_MEMORY = {"cg-mem": "131072", "cg-oom-killed": "1", "csw-forced": "333", "csw-voluntary": "8", "max-rss": "1540",
+                             "message": "Time limit exceeded", "status": "TO", "time": "3.855", "time-wall": "0.781"}
+_FORK_BOMB_MEMORY = {"cg-mem": "131072", "cg-oom-killed": "1", "csw-forced": "124", "csw-voluntary": "10", "exitsig": "9", "max-rss": "1536",
+                     "message": "Caught fatal signal 9", "status": "SG", "time": "2.069", "time-wall": "0.419"}
+
+RECORDED_RUNS = [
+    ("exits normally", _OK, _captured(0), {}, base.RUN_SUCCESS),
+    ("busy loop at the CPU limit", _CPU_LIMIT, _captured(1), {}, base.RUN_TLE),
+    ("sleeps past the wall-clock limit", _WALL_LIMIT, _captured(1), {}, base.RUN_TLE),
+    ("allocates past the memory limit", _MEMORY_KILL, _captured(1), {}, base.RUN_MLE),
+    ("a well-behaved run in the box where the previous run was killed for memory", _FINE_AFTER_MEMORY_KILL, _captured(0),
+     {"oom_seen_before": True}, base.RUN_SUCCESS),
+    ("children killed for memory, parent exits 0", _CHILD_KILLED_FOR_MEMORY, _captured(0), {}, base.RUN_MLE),
+    ("endless output, stopped by the worker", _STOPPED_FOR_OUTPUT, _captured(1, truncated=True), {}, base.RUN_OLE),
+    ("cancelled", _STOPPED_BY_CANCEL, _captured(1), {"was_killed": True}, base.RUN_CANCELLED),
+    ("one file past the file-size limit", _FILE_TOO_BIG, _captured(1), {}, base.RUN_OLE),
+    ("exit status 3", _EXIT_3, _captured(1), {}, base.RUN_RUNTIME_ERROR),
+    ("null pointer", _SEGFAULT, _captured(1), {}, base.RUN_SEGFAULT),
+    ("fork bomb, first run", _FORK_BOMB_CPU, _captured(1), {}, base.RUN_TLE),
+    ("fork bomb, second run", _FORK_BOMB_CPU_AND_MEMORY, _captured(1), {}, base.RUN_MLE),
+    ("fork bomb, third run", _FORK_BOMB_MEMORY, _captured(1), {"oom_seen_before": True}, base.RUN_MLE),
+]
+
+
+@pytest.mark.parametrize(("what", "meta", "captured", "state", "expected"), RECORDED_RUNS, ids=[case[0] for case in RECORDED_RUNS])
+def test_a_report_recorded_from_real_isolate_is_judged_as_it_was_on_the_host(what, meta, captured, state, expected) -> None:
+    result = classify_run(dict(meta), captured, state.get("was_killed", False), oom_seen_before=state.get("oom_seen_before", False))
+    assert result.outcome == expected
+
+
+def test_recorded_reports_carry_the_details_the_runner_relies_on() -> None:
+    # isolate's report of being told to stop is what the hand-written sample above assumed.
+    assert was_interrupted(_STOPPED_FOR_OUTPUT) and was_interrupted(_STOPPED_BY_CANCEL)
+    assert not any(was_interrupted(meta) for meta in (_CPU_LIMIT, _WALL_LIMIT, _MEMORY_KILL, _FILE_TOO_BIG, _SEGFAULT, _FORK_BOMB_CPU))
+    stopped = classify_run(dict(_STOPPED_FOR_OUTPUT), _captured(1, truncated=True), False)
+    assert stopped.signal is None and stopped.cpu_time_ms == 8
+    # Without the per-box memory of an earlier kill, the well-behaved run would be blamed for it.
+    assert classify_run(dict(_FINE_AFTER_MEMORY_KILL), _captured(0), False).outcome == base.RUN_MLE
+    # The control group's peak is the box's, not the run's: after a compile that peaked at 6612 KB, a small
+    # program's report repeats 6612; the figure to give is its own 1792.
+    assert memory_used_kb(dict(_OK), previous_peak_kb=6612) == 1792
+    assert memory_used_kb(dict(_MEMORY_KILL), previous_peak_kb=6624) == 65536
+    # A CPU-limited run is let half a second past its limit so that its real time is reported (limit 1.0 s).
+    assert classify_run(dict(_CPU_LIMIT), _captured(1), False).cpu_time_ms == 1600
+
+
+_GCC_OK = {"cg-mem": "6612", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "22912", "time": "0.034", "time-wall": "0.034"}
+_GCC_ERROR = {"cg-mem": "3412", "csw-forced": "1", "csw-voluntary": "6", "exitcode": "1", "max-rss": "9984",
+              "message": "Exited with error status 1", "status": "RE", "time": "0.005", "time-wall": "0.005"}
+_GCC_OUT_OF_MEMORY = {"cg-mem": "262144", "cg-oom-killed": "1", "csw-forced": "179", "csw-voluntary": "7", "exitcode": "1", "max-rss": "268440",
+                      "message": "Exited with error status 1", "status": "RE", "time": "0.135", "time-wall": "0.135"}
+_GCC_MANY_WARNINGS = {"cg-mem": "31288", "csw-forced": "2", "csw-voluntary": "16", "exitcode": "0", "max-rss": "45196", "time": "1.098", "time-wall": "1.099"}
+_MISSING_INCLUDE = 'main.c:1:10: fatal error: /etc/passwd: No such file or directory\n    1 | #include "/etc/passwd"\n      |          ^~~~~~~~~~~~~\ncompilation terminated.\n'
+_ONE_WARNING = ("main.c: In function 'unused_function_0':\nmain.c:1:40: warning: unused variable 'unused_variable' [-Wunused-variable]\n"
+                "    1 | static int unused_function_0(void){int unused_variable;return 0;}\n")
+
+
+def test_compiler_reports_recorded_from_real_isolate_are_judged_as_they_were_on_the_host() -> None:
+    assert classify_compile(dict(_GCC_OK), _captured(0), False, "").outcome == base.COMPILE_SUCCESS
+    failed = classify_compile(dict(_GCC_ERROR), _captured(1), False, _MISSING_INCLUDE)
+    assert failed.outcome == base.COMPILE_ERROR and "No such file" in failed.diagnostics
+    exhausted = classify_compile(dict(_GCC_OUT_OF_MEMORY), _captured(1), False, "")
+    assert exhausted.outcome == base.COMPILE_ERROR and exhausted.diagnostics.startswith("Compilation exceeded the memory limit.")
+    # More compiler output than the worker keeps: the compiler was not stopped, and the build counts.
+    noisy = classify_compile(dict(_GCC_MANY_WARNINGS), _captured(0, truncated=True), False, _ONE_WARNING)
+    assert noisy.outcome == base.COMPILE_WARNINGS and noisy.warning_count == 1
 
 
 # ----- a box, with isolate replaced by a stand-in ----------------------------------
@@ -332,7 +435,8 @@ def test_a_box_is_created_reset_first_and_removed_afterwards(monkeypatch: pytest
     assert box._handle.graceful is True
     assert (box._compiled, box._oom_seen, box._peak_kb) == (False, False, None)
     meta_dirs = list((tmp_path / "tmp").iterdir())
-    assert len(meta_dirs) == 1 and meta_dirs[0].name.startswith("securec-meta-")
+    # The name carries the box number, so that a later worker can find and remove it if this one is killed.
+    assert len(meta_dirs) == 1 and meta_dirs[0].name.startswith("securec-meta-21-")
 
     box.close()
     assert control.commands[-1] == prefix + ["--cleanup"]
@@ -380,7 +484,8 @@ def _sandbox() -> IsolateSandbox:
     return sandbox
 
 
-def test_recovery_resets_every_box_of_this_worker_and_waits_for_a_run_still_in_progress(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_recovery_resets_every_box_of_this_worker_and_waits_for_a_run_still_in_progress(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     control = StandInControl(monkeypatch, lambda command: (0, "", ""))
     sandbox = _sandbox()
     assert list(sandbox.box_ids()) == [20, 21, 22]
@@ -394,7 +499,39 @@ def test_recovery_resets_every_box_of_this_worker_and_waits_for_a_run_still_in_p
     assert all(timeout > longest for timeout in control.timeouts)
 
 
-def test_recovery_names_the_boxes_it_could_not_reset_and_still_tries_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_recovery_removes_what_a_killed_worker_left_in_the_temporary_directory(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    # Seen on the first real run: a worker killed in the middle of a job leaves the directory that held
+    # isolate's metadata file for its box, and nothing removed it. This worker owns boxes 20, 21 and 22.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    StandInControl(monkeypatch, lambda command: (2, "", "busy\n") if "--box-id=22" in command else (0, "", ""))
+    left_for_20 = tmp_path / "securec-meta-20-a1b2c3"
+    left_for_21 = tmp_path / "securec-meta-21-d4e5f6"
+    box_not_reset = tmp_path / "securec-meta-22-g7h8i9"       # isolate could not reset box 22: its directory stays
+    another_workers = tmp_path / "securec-meta-200-j1k2l3"    # box 200 belongs to some other worker
+    for directory in (left_for_20, left_for_21, box_not_reset, another_workers):
+        directory.mkdir()
+        (directory / "meta.txt").write_text("time:0.031\nexitcode:0\n")
+    not_a_directory = tmp_path / "securec-meta-20-file"
+    not_a_directory.write_text("someone else's file with a similar name")
+
+    with pytest.raises(SandboxError, match="box 22"):
+        _sandbox().recover()
+    assert not left_for_20.exists() and not left_for_21.exists()
+    assert box_not_reset.exists() and another_workers.exists() and not_a_directory.exists()
+
+    # The temporary directory is shared. A directory with the right name that belongs to another user is
+    # not this worker's to remove, whatever its permissions would allow.
+    someone_elses = tmp_path / "securec-meta-20-someone-else"
+    someone_elses.mkdir()
+    (someone_elses / "meta.txt").write_text("not ours")
+    monkeypatch.setattr(isolate_module.os, "getuid", lambda: someone_elses.stat().st_uid + 1, raising=False)
+    assert isolate_module.remove_stale_meta_dirs(20) == 0
+    assert (someone_elses / "meta.txt").exists()
+
+
+def test_recovery_names_the_boxes_it_could_not_reset_and_still_tries_the_rest(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
     def answer(command: list[str]):
         if "--box-id=20" in command:
             return subprocess.TimeoutExpired(command, 47)

@@ -700,6 +700,7 @@ NGINX_CONTEXTS = {
     "location": {"server", "location"},
     "proxy_pass": {"location"},
     "proxy_http_version": {"http", "server", "location"},
+    "proxy_connect_timeout": {"http", "server", "location"},
     "proxy_set_header": {"http", "server", "location"},
     "proxy_read_timeout": {"http", "server", "location"},
     "proxy_send_timeout": {"http", "server", "location"},
@@ -1023,20 +1024,49 @@ def test_server_stack_has_no_privileged_service():
             assert not str(option).startswith("label:disable"), f"{name} disables labelling"
 
 
-def test_only_the_worker_file_has_a_privileged_service():
-    assert [n for n, s in services(PROD_COMPOSE).items() if s.get("privileged")] == []
+WORKER_CAPABILITIES = ["SYS_ADMIN", "NET_ADMIN", "SYS_CHROOT", "SETUID", "SETGID", "CHOWN", "FOWNER", "DAC_OVERRIDE"]
+WORKER_SECURITY_OPTIONS = ["apparmor=unconfined", "writable-cgroups=true"]
+
+
+def test_no_container_is_privileged_and_the_worker_has_exactly_the_validated_capabilities():
+    """The worker ran its self-test and the host suite with these eight capabilities; any one less and it cannot run."""
+    for path in ALL_COMPOSE_FILES:
+        assert [n for n, s_ in services(path).items() if s_.get("privileged")] == [], rel(path)
     worker_services = services(WORKER_COMPOSE)
     assert list(worker_services) == ["worker"], "the worker host must run the worker and nothing else"
-    worker = worker_services["worker"]
-    assert worker.get("privileged") is True
-    assert worker.get("cgroup") == "private", "the entry point needs a private cgroup namespace"
-    assert worker.get("network_mode") is None and "pid" not in worker
+    for path in (WORKER_COMPOSE, DEV_COMPOSE):
+        worker = services(path)["worker"]
+        assert worker.get("cap_drop") == ["ALL"], rel(path)
+        assert worker.get("cap_add") == WORKER_CAPABILITIES, rel(path)
+        assert as_list(worker.get("security_opt")) == WORKER_SECURITY_OPTIONS, rel(path)
+        assert worker.get("cgroup") == "private", "the entry point needs a private cgroup namespace"
+        assert worker.get("network_mode") is None and "pid" not in worker and "devices" not in worker
+        assert not any("seccomp" in str(o) or "systempaths" in str(o) for o in as_list(worker.get("security_opt"))), (
+            "Docker's system-call filter and masked paths must stay on"
+        )
+    assert "no-new-privileges:true" not in as_list(worker_services["worker"].get("security_opt")), (
+        "isolate is setuid root; no-new-privileges would stop it"
+    )
 
 
-def test_development_stack_is_privileged_only_for_its_worker():
-    privileged = [n for n, s in services(DEV_COMPOSE).items() if s.get("privileged")]
-    assert privileged == ["worker"]
-    assert "production must not" in read(DEV_COMPOSE), "the development file must keep its warning"
+def test_worker_validation_and_ci_use_the_shape_of_the_compose_file():
+    script = read(ROOT / "scripts" / "deploy" / "validate-worker.sh")
+    assert f'CAPABILITIES="{" ".join(WORKER_CAPABILITIES)}"' in script
+    assert f'SECURITY_OPTIONS="{" ".join(WORKER_SECURITY_OPTIONS)}"' in script
+    box = next(t for t in tmpfs_strings(services(WORKER_COMPOSE)["worker"]) if t.startswith("/var/local/lib/isolate"))
+    assert f'BOX_TMPFS="{box}"' in script
+    document = load_yaml(WORKFLOWS / "ci.yml")
+    sandbox = " ; ".join(step.get("run", "") for step in document["jobs"]["sandbox"]["steps"])
+    assert re.findall(r"--cap-add (\S+)", sandbox) == WORKER_CAPABILITIES
+    assert re.findall(r"--security-opt (\S+)", sandbox) == WORKER_SECURITY_OPTIONS
+    assert "--cap-drop ALL" in sandbox and "--privileged" not in sandbox and "--cgroupns=private" in sandbox
+    assert "prepare-worker-host.sh" in sandbox, "a hosted runner has swap and piped core dumps; the entry point refuses it"
+
+
+def test_development_stack_keeps_its_warning():
+    text = read(DEV_COMPOSE)
+    assert "must not do" in text and "for development" in text, "the development file must keep its warning"
+    assert [n for n, s_ in services(DEV_COMPOSE).items() if "cap_add" in s_] == ["worker"]
 
 
 def test_backend_services_drop_every_capability_and_have_a_read_only_root():
@@ -1633,6 +1663,24 @@ def test_upstream_names_are_resolved_again_at_run_time():
     assert (int(tag.group(1)), int(tag.group(2))) >= (1, 28), "'resolve' needs nginx 1.27.3 or later"
 
 
+def test_a_vanished_upstream_address_is_given_up_quickly():
+    """Found in the first real run: with the default of 60 s a request hung when a replica was removed."""
+    timeouts = nginx_http().children("proxy_connect_timeout")
+    assert timeouts, "nginx's default upstream connect time-out is 60 s"
+    assert nginx_seconds(timeouts[0].args[0]) <= 5
+
+
+def test_no_process_writes_query_strings_to_its_log():
+    """Found in the first real run: uvicorn's own access log printed the query string of every request."""
+    command = json.loads(next(rest for word, rest in dockerfile_instructions(BACKEND_DOCKERFILE) if word == "CMD"))
+    assert "--no-access-log" in command, "uvicorn's access log includes query strings (one-time sign-in codes)"
+    assert "--no-access-log" in services(PROD_COMPOSE)["internal"]["command"]
+    for name in ("api", "scheduler"):
+        assert "command" not in services(PROD_COMPOSE)[name], f"{name} must use the image's command"
+    middleware = read(BACKEND / "app" / "core" / "middleware.py")
+    assert '"path": path' in middleware and "query_string" not in middleware, "the application's own access line changed"
+
+
 def test_proxy_listens_on_exactly_the_ports_compose_publishes():
     listening = {listen_port(s) for s in nginx_servers()}
     published = {int(parse_port(e)["target"]) for e in services(PROD_COMPOSE)["proxy"]["ports"]}
@@ -1705,7 +1753,7 @@ SHELL_SCRIPTS = sorted(INFRA.rglob("*.sh")) + sorted((ROOT / "scripts" / "deploy
 LINUX_TEXT_FILES = sorted(
     p for p in list(INFRA.rglob("*")) + [DEV_COMPOSE, DOCKERIGNORE, ENV_EXAMPLE] + list(WORKFLOWS.glob("*.yml"))
     + list((ROOT / "scripts" / "deploy").glob("*"))
-    if p.is_file() and p.suffix in ("", ".sh", ".yml", ".conf", ".Dockerfile", ".example", ".dockerignore", ".md")
+    if p.is_file() and p.suffix in ("", ".sh", ".py", ".yml", ".conf", ".Dockerfile", ".example", ".dockerignore", ".md")
 )
 
 
@@ -1714,7 +1762,11 @@ def test_the_expected_shell_scripts_were_found():
         "infrastructure/backup/backup.sh",
         "infrastructure/backup/restore.sh",
         "infrastructure/docker/worker-entrypoint.sh",
+        "scripts/deploy/install-docker.sh",
+        "scripts/deploy/prepare-worker-host.sh",
+        "scripts/deploy/probe-from-outside.sh",
         "scripts/deploy/validate-deployment.sh",
+        "scripts/deploy/validate-worker.sh",
     }
 
 
@@ -1741,6 +1793,11 @@ def test_shell_scripts_pass_a_syntax_check(path):
         pytest.skip(f"no {wanted} on PATH on this machine; the syntax check was not run")
     completed = subprocess.run([shell, "-n", str(path)], capture_output=True, text=True, timeout=60, check=False)
     assert completed.returncode == 0, completed.stderr
+
+
+def test_python_helpers_of_the_validation_parse():
+    for path in sorted((ROOT / "scripts" / "deploy").glob("*.py")):
+        ast.parse(read(path), filename=str(path), feature_version=(3, 10))
 
 
 def test_gitattributes_forces_lf_on_checkout():
@@ -1853,7 +1910,7 @@ def test_validation_script_uses_a_dedicated_project_and_gates_destructive_steps(
     assert 'PROJECT="securec-validate"' in code
     assert "^securec-validate[a-z0-9_-]*$" in code, "the project name must be restricted to the validation prefix"
     assert "--allow-destructive" in code and "ALLOW_DESTRUCTIVE" in code
-    for function in ("step_persistence", "step_restart", "step_backup", "step_teardown"):
+    for function in ("step_persistence", "step_restart", "step_scale", "step_backup", "step_teardown"):
         body = re.search(rf"^{function}\(\) \{{\n(.*?)^\}}", read(VALIDATE_SH), re.S | re.M)
         assert body, f"{function} not found"
         assert "require_destructive" in body.group(1).split("\n", 4)[0:4].__str__(), (
@@ -2023,10 +2080,59 @@ def test_worker_entry_point_prepares_control_groups_before_dropping_privileges()
     assert "set -eu" in code
 
 
+def test_worker_entry_point_refuses_an_unprepared_host_and_a_box_directory_on_disk():
+    code = shell_code(WORKER_ENTRYPOINT)
+    checks = [
+        code.index("/proc/sys/kernel/core_pattern"),
+        code.index("/proc/swaps"),
+        code.index("/proc/sys/fs/protected_hardlinks"),
+        code.index('findmnt -n -o FSTYPE -M "${BOX_ROOT}"'),
+        code.index('mkdir -p "${WORKER_CG}" "${ISOLATE_CG}"'),
+    ]
+    assert checks == sorted(checks), "the host and the box directory are checked before anything is prepared"
+    assert 'mkdir -p /run/isolate/locks /var/local/lib/isolate' not in code, "creating the box directory would hide a missing tmpfs"
+    assert "isolate-check-environment --execute" not in code and "-e " not in code.split("isolate-check-environment")[-1][:40]
+    prepare = read(ROOT / "scripts" / "deploy" / "prepare-worker-host.sh")
+    for setting in ("kernel.core_pattern = core", "fs.protected_hardlinks = 1", "swapoff -a", "apport.service"):
+        assert setting in prepare, setting
+
+
+def test_worker_that_refuses_to_start_is_parked_not_restarted_for_ever():
+    code = shell_code(WORKER_ENTRYPOINT)
+    assert "REFUSED_STATUS=2" in code and 'echo "refused" > "${REFUSED_FILE}"' in code
+    assert code.index('if [ "${status}" != "${REFUSED_STATUS}" ]; then') < code.index('echo "refused" > "${REFUSED_FILE}"')
+    loop = read(WORKER / "worker" / "scheduler" / "loop.py")
+    assert re.search(r"self-test failed\"\)\n\s+return 2", loop), "the worker's exit status for a failed self-test changed"
+    worker = services(WORKER_COMPOSE)["worker"]
+    assert worker["restart"] == "unless-stopped"
+    test = " ".join(worker["healthcheck"]["test"])
+    assert "/run/securec-worker.refused" in test and "/run/securec-worker.pid" in test
+
+
+def test_worker_image_has_a_validation_target_and_isolates_environment_check():
+    code = "\n".join(f"{word} {rest}" for word, rest in dockerfile_instructions(WORKER_DOCKERFILE))
+    assert "/src/isolate/isolate-check-environment /usr/local/bin/isolate-check-environment" in code
+    assert "FROM runtime AS validation" in code and "pytest==" in code
+    assert "services/execution-worker/tests /opt/securec/services/execution-worker/tests" in code
+    stages = [rest for word, rest in dockerfile_instructions(WORKER_DOCKERFILE) if word == "FROM"]
+    assert stages[-1] == "runtime AS production", "the deployed image must be the default (last) target"
+    production = code.split("FROM runtime AS production")[1]
+    assert "pytest" not in production and "tests" not in production
+    entrypoint = shell_code(WORKER_ENTRYPOINT)
+    assert "SUITE_DIR=/opt/securec/services/execution-worker" in entrypoint
+    assert (WORKER / "tests" / "test_isolate_host.py").is_file()
+
+
 def test_worker_sources_are_valid_for_the_python_of_the_worker_image():
     """The image runs Debian bookworm's python3, which is 3.11; development used 3.13."""
-    final_base = [rest.split()[0] for word, rest in dockerfile_instructions(WORKER_DOCKERFILE) if word == "FROM"][-1]
+    stages = [rest.split() for word, rest in dockerfile_instructions(WORKER_DOCKERFILE) if word == "FROM"]
+    bases = {parts[2]: parts[0] for parts in stages if len(parts) >= 3}
+    # The deployed image is the last stage; follow its "FROM <stage>" back to a real image.
+    final_base = stages[-1][0]
+    while final_base in bases:
+        final_base = bases[final_base]
     assert final_base == "debian:bookworm-slim"
+    assert stages[-1][2] == "production" and stages[-1][0] == "runtime"
     assert 'requires-python = ">=3.11"' in read(WORKER / "pyproject.toml")
     for path in sorted((WORKER / "worker").rglob("*.py")):
         ast.parse(read(path), filename=str(path), feature_version=(3, 11))
@@ -2102,7 +2208,7 @@ def test_ci_runs_this_suite_and_the_sandbox_self_test():
     assert "pytest tests/deployment" in commands["deployment"]
     assert "validate-deployment.sh --only config" in commands["deployment"]
     assert "validate-deployment.sh --only nginx" in commands["deployment"]
-    assert "--privileged --cgroupns=private" in commands["sandbox"] and "selftest" in commands["sandbox"]
+    assert "--cgroupns=private" in commands["sandbox"] and "selftest" in commands["sandbox"]
     assert "mode=0755" in commands["sandbox"]
     assert "--no-sandbox" not in read(WORKFLOWS / "ci.yml").replace("NOT started with\n      # --no-sandbox", "")
 
@@ -2133,30 +2239,63 @@ RESULT_ITEMS = [
     "Verify database backup and restoration",
     "Verify operation from a second computer",
 ]
-ALLOWED_RESULTS = {"Not run", "Passed", "Failed", "Blocked by external requirements"}
+STATUS_WORDS = {
+    "Not implemented", "Implemented but untested", "Tested using mocks or simulation", "Tested in development",
+    "Tested in production-like deployment", "Validated on physical hardware", "Blocked by external requirements",
+    "Failed", "Passed",
+}
+# A status that says something was run on a container host needs the output that shows it.
+STATUSES_THAT_CLAIM_A_RUN = {"Tested in production-like deployment", "Validated on physical hardware", "Failed", "Passed"}
 
 
 def results_table() -> dict[str, list[str]]:
+    """Rows of the results table: item -> cells (number, item, status, how and where, observed)."""
     rows = {}
     for line in read(VALIDATION_DOC).splitlines():
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) >= 3 and cells[1] in RESULT_ITEMS:
+        if len(cells) >= 5 and cells[0].isdigit() and cells[2] in STATUS_WORDS:
             rows[cells[1]] = cells
     return rows
 
 
 def test_results_table_lists_the_fifteen_items():
-    assert list(results_table()) == RESULT_ITEMS
+    assert list(results_table())[:15] == RESULT_ITEMS
 
 
-def test_a_result_other_than_not_run_needs_an_evidence_file():
-    """Nobody may write 'Passed' into the table without the output that shows it."""
-    for item, cells in results_table().items():
-        result = cells[2]
-        assert result in ALLOWED_RESULTS, f"{item}: '{result}' is not one of {sorted(ALLOWED_RESULTS)}"
-        if result != "Not run":
-            evidence = re.findall(r"docs/evidence/deployment/[A-Za-z0-9._-]+\.txt", " ".join(cells))
-            assert evidence, f"{item} is marked '{result}' without naming an evidence file"
-            for path in evidence:
-                assert (ROOT / path).is_file(), f"{item}: {path} does not exist"
-                assert "SIMULATION" not in read(ROOT / path)[:2000], f"{item}: {path} is a simulation, not a run"
+def test_every_status_in_the_results_table_is_one_of_the_agreed_words():
+    for line in read(VALIDATION_DOC).splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) >= 5 and cells[0].isdigit():
+            assert cells[2] in STATUS_WORDS, f"row {cells[0]}: '{cells[2]}' is not one of the agreed status words"
+
+
+def test_a_status_that_claims_a_run_names_evidence_that_exists():
+    """Nobody may write that something was run without the output that shows it."""
+    rows = results_table()
+    assert len(rows) >= 15
+    for item, cells in rows.items():
+        if cells[2] not in STATUSES_THAT_CLAIM_A_RUN:
+            continue
+        evidence = re.findall(r"docs/evidence/deployment/[A-Za-z0-9._-]+\.txt", " ".join(cells))
+        assert evidence, f"'{item}' is marked '{cells[2]}' without naming an evidence file"
+        for path in evidence:
+            assert (ROOT / path).is_file(), f"'{item}': {path} does not exist"
+            assert "SIMULATION" not in read(ROOT / path)[:2000], f"'{item}': {path} is a simulation, not a run"
+
+
+def test_evidence_files_hold_no_credentials():
+    """The scripts mask secrets; a file that slipped through must not be committed."""
+    folder = ROOT / "docs" / "evidence" / "deployment"
+    files = sorted(folder.glob("*.txt"))
+    assert files, "no evidence files"
+    for path in files:
+        text = read(path)
+        for line in text.splitlines():
+            if "Bearer " in line:
+                assert "Bearer [redacted]" in line or "Bearer\\ [redacted]" in line, f"{path.name}: an unmasked token"
+            if "One-time password:" in line:
+                assert "[redacted]" in line, f"{path.name}: an unmasked password"
+        assert not re.search(r"(SECRET_KEY|POSTGRES_PASSWORD|ADMIN_PASSWORD)=(?!\[redacted\]|dev-only|too-short|\s|$)[^\s]", text), (
+            f"{path.name}: a secret value"
+        )
+        assert not re.search(r"\"(credential|instructor_password|admin_password)\"\s*:", text), f"{path.name}: sign-in details"

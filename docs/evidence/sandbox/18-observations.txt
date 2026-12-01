@@ -1,0 +1,91 @@
+command: bash /home/securec/observations.sh
+date (UTC): 2026-11-26T17:51:17Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+### 1. The self-test's network probe as first written (struct timeval without <sys/time.h>), compiled by this GCC under -std=c17
+
+$ gcc -std=c17 -Wall -Wextra -fsyntax-only /tmp/tmp.U00ao6NTlI/timeval-without.c
+/tmp/tmp.U00ao6NTlI/timeval-without.c: In function ‘main’:
+/tmp/tmp.U00ao6NTlI/timeval-without.c:7:23: error: variable ‘t’ has initializer but incomplete type
+    7 | int main(void){struct timeval t={1,0};return (int)t.tv_sec;}
+      |                       ^~~~~~~
+/tmp/tmp.U00ao6NTlI/timeval-without.c:7:34: warning: excess elements in struct initializer
+    7 | int main(void){struct timeval t={1,0};return (int)t.tv_sec;}
+      |                                  ^
+/tmp/tmp.U00ao6NTlI/timeval-without.c:7:34: note: (near initialization for ‘t’)
+/tmp/tmp.U00ao6NTlI/timeval-without.c:7:36: warning: excess elements in struct initializer
+    7 | int main(void){struct timeval t={1,0};return (int)t.tv_sec;}
+      |                                    ^
+/tmp/tmp.U00ao6NTlI/timeval-without.c:7:36: note: (near initialization for ‘t’)
+/tmp/tmp.U00ao6NTlI/timeval-without.c:7:31: error: storage size of ‘t’ isn’t known
+    7 | int main(void){struct timeval t={1,0};return (int)t.tv_sec;}
+      |                               ^
+/tmp/tmp.U00ao6NTlI/timeval-without.c:7:31: warning: unused variable ‘t’ [-Wunused-variable]
+(exit status 1)
+
+$ gcc -std=c17 -Wall -Wextra -fsyntax-only /tmp/tmp.U00ao6NTlI/timeval-with.c
+(exit status 0)
+
+### 2. With no sandbox at all, an unprivileged compiler is refused /etc/shadow but reads /etc/passwd
+
+$ gcc -E /tmp/tmp.U00ao6NTlI/shadow.c
+/tmp/tmp.U00ao6NTlI/shadow.c:1:10: fatal error: /etc/shadow: Permission denied
+    1 | #include "/etc/shadow"
+      |          ^~~~~~~~~~~~~
+compilation terminated.
+# 0 "/tmp/tmp.U00ao6NTlI/shadow.c"
+# 0 "<built-in>"
+# 0 "<command-line>"
+# 1 "/usr/include/stdc-predef.h" 1 3 4
+# 0 "<command-line>" 2
+# 1 "/tmp/tmp.U00ao6NTlI/shadow.c"
+(exit status 1)
+
+$ sh -c gcc -E '/tmp/tmp.U00ao6NTlI/passwd.c' 2>/dev/null | grep -c '^root:'
+1
+(exit status 0)
+
+### 3. Metadata directories of the worker left in /tmp after everything that ran since the reboot
+
+$ sh -c ls -d /tmp/securec-meta-* 2>/dev/null | wc -l
+0
+(exit status 0)
+
+### 4. A fork bomb held to 8 processes, run in box 884 until one run ends at the memory limit
+
+$ /opt/securec-worker/venv/bin/python - <<EOF ... EOF   (the program below)
+run 1: TIME_LIMIT_EXCEEDED (cpu 3947 ms, wall 800 ms)
+run 2: MEMORY_LIMIT_EXCEEDED (cpu 1878 ms, wall 380 ms)
+(exit status 0)
+
+$ sudo dmesg   (the last out-of-memory report for box 884, lines 5319 to 5437, without the stack trace and the page counters)
+[  146.957929] main invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+[  146.958045] memory: usage 131072kB, limit 131072kB, failcnt 149
+[  146.958047] swap: usage 0kB, limit 0kB, failcnt 0
+[  146.958047] Memory cgroup stats for /isolate.slice/isolate.service/box-884:
+[  146.958065] anon 290816
+[  146.958066] file 16384
+[  146.958067] kernel 133910528
+[  146.958068] kernel_stack 131072
+[  146.958068] pagetables 360448
+[  146.958070] shmem 16384
+[  146.958078] slab_unreclaimable 133245840
+[  146.958079] slab 133252192
+[  146.958099] Tasks state (memory values in pages):
+[  146.958100] [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+[  146.958101] [  17857] 60884 17857      638      320        0      320         0    45056        0             0 main
+[  146.958104] [  17858] 60884 17858      638       32        0       32         0    45056        0             0 main
+[  146.958106] [  17859] 60884 17859      638       32        0       32         0    45056        0             0 main
+[  146.958107] [  17860] 60884 17860      638       32        0       32         0    45056        0             0 main
+[  146.958108] [  17861] 60884 17861      638       32        0       32         0    45056        0             0 main
+[  146.958110] [  17862] 60884 17862      638       32        0       32         0    45056        0             0 main
+[  146.958111] [  17863] 60884 17863      638       32        0       32         0    45056        0             0 main
+[  146.958112] [  17864] 60884 17864      638       32        0       32         0    45056        0             0 main
+[  146.958113] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=box-884,mems_allowed=0,oom_memcg=/isolate.slice/isolate.service/box-884,task_memcg=/isolate.slice/isolate.service/box-884,task=main,pid=17857,uid=60884
+----- exit status: 0 -----

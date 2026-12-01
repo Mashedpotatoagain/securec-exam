@@ -5,7 +5,7 @@ only **detects**, and what it **does not support**, per platform, and what
 evidence exists for each statement.
 
 > **Nothing in this document has been observed on a real examination window.** The physical tests
-> that would do so are written out in `docs/MANUAL_PLATFORM_TESTS.md`; on 2026-11-26 every one of
+> that would do so are written out in `docs/MANUAL_PLATFORM_TESTS.md`; on 2026-12-01 every one of
 > them is "Not run". Until they are run, read every "Prevents" and "Detects" below as "designed
 > to".
 
@@ -47,6 +47,11 @@ reason several rows say "manual check pending" even on Windows:
 No macOS or Linux machine was available. Every macOS and Linux statement below is
 a design statement backed at most by unit tests of the parsing and classification
 logic. See `docs/PLATFORM_COMPATIBILITY.md` and `docs/TESTING_REPORT.md`.
+
+The status of the macOS client is **Blocked by external requirements**: on
+2026-11-26 the project owner postponed macOS testing and development until a Mac
+is available. The macOS columns below are left as they were written, as design
+statements; none of them is evidence.
 
 ## Examination window
 
@@ -126,10 +131,10 @@ single display, and that has not been observed either.
 | Running inside a virtual machine | Detects at the pre-examination checks only (system manufacturer, model and BIOS strings) | Detects at the checks only (`kern.hv_vmm_present`) | Detects at the checks only (`systemd-detect-virt`, DMI) | Unit (parsers, common guests, physical machines not flagged); Windows probe on a physical machine only. **No test inside a real virtual machine on any platform** (W-28, blocked: none available) |
 | Virtualisation software installed, or hardware virtualisation enabled | Not treated as a finding | Not treated as a finding | Not treated as a finding | Unit; by design |
 | Remote desktop session active | Partial: at the checks only, from the `SESSIONNAME` environment variable of the application's own process (`RDP-…`). Not looked at again during the examination. A session that becomes remote after the process started may not be noticed | Unable to verify | Partial: xrdp and SSH-forwarded displays by environment variable, at the checks only | Unit; Windows probe in a local session only. **No test inside a real remote session** (W-18 part A) |
-| Remote-access tool process running (AnyDesk, TeamViewer, RustDesk, VNC, Chrome Remote Desktop host, Remote Desktop client, Quick Assist, Parsec, Splashtop) | Partial: by process name from a fixed list, at the checks and every 20 s during the examination; session state unable to verify | Same | Same | Unit (catalogue, matching, honest summary); Windows probe (process list read). A listed tool actually running: manual check pending (W-04, W-18) |
+| Remote-access tool process running (AnyDesk, TeamViewer, RustDesk, VNC, Chrome Remote Desktop host, Remote Desktop client, Quick Assist, Parsec, Splashtop) | Partial: by process name from a fixed list, at the checks, on every entry into examination mode (unless the checks of that launch had already reported the tool) and every 20 s during the examination; session state unable to verify | Same | Same | Unit (catalogue, matching, honest summary, what the main process sends on entry, and that the page passes it on); Windows probe (process list read). A listed tool actually running, and its report reaching the server: manual check pending (W-04, W-05, W-18, W-19, W-22) |
 | Conferencing or capture tool running (Zoom, Teams, OBS and others on the list) | Partial: the same mechanism; sharing state unable to verify | Same | Same | Unit; Windows probe |
 | Remote access or screen sharing by a tool that is not on the list, runs under another name, or runs inside a browser | Unsupported | Unsupported | Unsupported | n/a |
-| Number of displays and changes | Detects the count at the checks and a change during the examination | Same | Same | Unit; Windows probe (single display). A second display: manual check pending (W-17) |
+| Number of displays and changes | Detects the count at the checks, on every entry into examination mode (a count over the limit, unless it is the count the checks of that launch saw) and a change during the examination | Same | Same | Unit; Windows probe (single display). A second display: manual check pending (W-17) |
 | Clock offset from the server | Detects | Detects | Detects | Unit; Windows e2e |
 
 Only names on the configured prohibited list are compared, locally. Matches are
@@ -137,20 +142,36 @@ reported by label; the process list as a whole never leaves the laptop. The
 application never terminates another program. A technically capable student can
 rename a process, so a clean result is not proof of absence.
 
-Gaps in these checks, read from the code (`electron/examMode.ts`, `scan`) and not
-yet closed:
+**What is reported on entering examination mode** (`notePreflight`, `apply` and
+`scan` in `electron/examMode.ts`; changed on 2026-11-26). Until that day the first
+scan on entry reported nothing, on the assumption that preflight had dealt with
+whatever was running, so a listed tool started in the waiting room, or before
+returning from a crash or an emergency exit, was never reported, and neither was a
+display connected between the checks and the start. The main process now reports,
+on every entry, each listed tool that is running and that the last checks of this
+launch had not already matched (the reason ends "Already running when examination
+mode was entered."), and a display count over the limit that differs from the
+count those checks saw. If the checks could not read the list of programs, or no
+checks have run in this launch (a restart during the examination), everything
+listed that is running is reported. The page starts listening for these reports
+before it asks for examination mode (`start` and `listen` in
+`src/exam/runtime.ts`; until 2026-12-01 it started listening only after its first
+entry had been answered, and a report made during that entry was lost). Evidence:
+Unit, in two separate halves: what the main process sends, and that the page
+passes on to the server what it is sent while entering. The two have not been run
+together, and no listed tool was ever running in an end-to-end run. Manual check
+pending (W-05, W-17, W-19, W-22).
 
-- **What is already running when examination mode is entered is not reported.**
-  The first scan is a baseline, on the assumption that preflight dealt with it.
-  Preflight can be much older than that (the whole time in the waiting room), and
-  after a crash or an emergency exit there is no preflight at all. A listed tool
-  started in the waiting room, or before returning from a crash, is therefore
-  never reported. The same holds for a display connected between the checks and
-  the start. Manual test W-05 demonstrates it.
+Gaps in these checks, read from the code and not closed:
+
 - A tool that was reported once is not reported again in the same entry, even if
   it was closed and started again.
-- A background service alone is left out of the scan during the examination.
-- The virtual-machine and remote-session probes run at the checks only.
+- A tool or a display that the checks themselves reported, and that staff let
+  through, is not reported again on entry.
+- A background service alone is left out of the scan on entry and during the
+  examination.
+- The virtual-machine and remote-session probes run at the checks only. Nothing
+  runs them again on entry, on recovery or after a restart.
 
 None of this is remote-access prevention, and the system must not be described as
 providing it. The list of what the Windows implementation does and does not
@@ -167,7 +188,7 @@ detect is in `docs/MANUAL_PLATFORM_TESTS.md`, section 6.2.
 | Entry without a preflight that the server evaluated and passed within the last 15 minutes | Prevents | Server test (`tests/test_preflight_and_misc.py`); read from `enter_waiting_room` |
 | Entry when a mandatory check reports a violation | Prevents, unless a waiver for that student and check has been granted by someone who manages the examination | Server test |
 | Entry when a mandatory check could not be determined on the student's platform | Prevents only for checks that are also marked "must be verified". By default virtual machine, remote access, prohibited applications and displays are **admitted** as "could not be verified" | Server test (unverified outcome); read from `evaluate`. See `docs/MANUAL_PLATFORM_TESTS.md`, section 10 |
-| Re-checking the environment after the start, or when a recovery is approved | **Unsupported**: no preflight runs then | n/a |
+| Re-checking the environment after the start, or when a recovery is approved | **Partial**, and done by the client, not the server: no preflight runs then, and the server asks for none. The client reports listed tools that are running and a display count over the limit each time it enters examination mode (see "Environment checks"). A virtual machine and a remote session are **not** looked for again | Unit (what the client's main process sends, and that the page passes it on). Manual check pending (W-19, W-22) |
 | Hidden test cases never sent to students | Prevents | Server test (mutation check) |
 | One student reading another's session, code or results | Prevents | Server test (mutation check) |
 | Staff limited to a group seeing another group | Prevents | Server test (mutation check on the live channel) |

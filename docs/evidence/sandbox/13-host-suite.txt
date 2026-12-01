@@ -1,0 +1,67 @@
+command: env SECUREC_REQUIRE_ISOLATE_HOST=1 /opt/securec-worker/venv/bin/python -m pytest -p no:cacheprovider -vv -rs tests/test_isolate_host.py
+date (UTC): 2026-11-26T17:50:06Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /opt/securec-worker/venv/bin/python
+rootdir: /home/securec/src/services/execution-worker
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 47 items
+
+tests/test_isolate_host.py::test_05_compiler_is_seen_from_the_host_as_the_box_user_in_the_box_group PASSED [  2%]
+tests/test_isolate_host.py::test_05_compile_limits_stop_the_compiler PASSED [  4%]
+tests/test_isolate_host.py::test_05_compiler_cannot_read_files_of_the_host PASSED [  6%]
+tests/test_isolate_host.py::test_05_compiler_cannot_copy_a_host_file_into_the_program PASSED [  8%]
+tests/test_isolate_host.py::test_05_a_program_with_very_many_warnings_still_builds PASSED [ 10%]
+tests/test_isolate_host.py::test_06_program_is_unprivileged_and_in_its_own_namespaces PASSED [ 12%]
+tests/test_isolate_host.py::test_06_running_program_is_seen_from_the_host_as_the_box_user_in_the_box_group PASSED [ 14%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[loops_and_arrays] PASSED [ 17%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[strings] PASSED [ 19%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[structs] PASSED [ 21%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[pointers] PASSED [ 23%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[linked_list] PASSED [ 25%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[malloc_matrix] PASSED [ 27%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[recursion] PASSED [ 29%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[file_in_working_directory] PASSED [ 31%]
+tests/test_isolate_host.py::test_06_student_program_gives_its_expected_output_in_the_sandbox[math] PASSED [ 34%]
+tests/test_isolate_host.py::test_07_cpu_limit_stops_a_busy_loop_and_reports_the_time_used PASSED [ 36%]
+tests/test_isolate_host.py::test_07_cpu_limit_counts_every_process_of_the_job PASSED [ 38%]
+tests/test_isolate_host.py::test_07_memory_limit_stops_a_program_that_keeps_allocating PASSED [ 40%]
+tests/test_isolate_host.py::test_07_memory_limit_counts_every_process_of_the_job PASSED [ 42%]
+tests/test_isolate_host.py::test_07_one_huge_allocation_is_not_honoured PASSED [ 44%]
+tests/test_isolate_host.py::test_07_a_run_after_a_memory_kill_is_judged_on_its_own PASSED [ 46%]
+tests/test_isolate_host.py::test_07_wall_clock_limit_stops_a_program_that_only_waits PASSED [ 48%]
+tests/test_isolate_host.py::test_07_a_background_child_can_neither_outlive_nor_hold_up_the_run PASSED [ 51%]
+tests/test_isolate_host.py::test_07_file_size_limit_stops_one_file_from_growing PASSED [ 53%]
+tests/test_isolate_host.py::test_07_all_the_files_of_a_job_together_are_bounded PASSED [ 55%]
+tests/test_isolate_host.py::test_07_a_box_full_of_files_and_special_files_is_still_removed PASSED [ 57%]
+tests/test_isolate_host.py::test_07_output_limit_applies_to_both_streams_and_the_box_can_still_be_used PASSED [ 59%]
+tests/test_isolate_host.py::test_07_process_limit_contains_a_fork_bomb PASSED [ 61%]
+tests/test_isolate_host.py::test_08_a_program_has_no_network_and_cannot_reach_the_host PASSED [ 63%]
+tests/test_isolate_host.py::test_09_host_files_and_other_processes_are_out_of_reach PASSED [ 65%]
+tests/test_isolate_host.py::test_09_nothing_of_the_worker_lives_where_programs_can_read PASSED [ 68%]
+tests/test_isolate_host.py::test_10_a_job_finds_nothing_that_an_earlier_job_left PASSED [ 70%]
+tests/test_isolate_host.py::test_11_nothing_of_the_workers_environment_reaches_the_program_or_the_compiler PASSED [ 72%]
+tests/test_isolate_host.py::test_12_cancelling_stops_a_running_program_and_all_its_children PASSED [ 74%]
+tests/test_isolate_host.py::test_12_cancelling_during_compilation_stops_the_compiler PASSED [ 76%]
+tests/test_isolate_host.py::test_13_a_killed_worker_leaves_a_box_that_the_next_start_resets PASSED [ 78%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[success] PASSED [ 80%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[compile error] PASSED [ 82%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[non-zero exit] PASSED [ 85%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[segmentation fault] PASSED [ 87%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[time limit] PASSED [ 89%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[memory limit] PASSED [ 91%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[output limit] PASSED [ 93%]
+tests/test_isolate_host.py::test_14_nothing_is_left_after_a_job_however_it_ended[files left behind] PASSED [ 95%]
+tests/test_isolate_host.py::test_15_simultaneous_jobs_see_nothing_of_each_other PASSED [ 97%]
+tests/test_isolate_host.py::test_15_hostile_neighbours_do_not_disturb_another_students_job PASSED [100%]
+
+============================= 47 passed in 44.51s ==============================
+----- exit status: 0 -----

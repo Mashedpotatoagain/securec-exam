@@ -1,0 +1,36 @@
+command: env TERM=dumb isolate-check-environment
+date (UTC): 2026-11-26T17:50:00Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+Using cgroup root: /sys/fs/cgroup/isolate.slice/isolate.service
+Checking for cgroup support for cpuset.cpus ... PASS
+Checking for cgroup support for cpuset.mems ... PASS
+Checking for cgroup support for cpu.stat ... PASS
+Checking for cgroup support for cgroup.procs ... PASS
+Checking for cgroup support for memory.events ... PASS
+Checking for cgroup support for memory.max ... PASS
+Checking for swap ... PASS
+Checking for simultaneous multithreading ... PASS
+Checking for CPU frequency scaling ... SKIPPED (not detected)
+Checking for Intel frequency boost ... SKIPPED (not detected)
+Checking for general frequency boost ... SKIPPED (not detected)
+Checking for kernel address space randomisation ... FAIL
+WARNING: address space randomisation is enabled.
+echo 0 > /proc/sys/kernel/randomize_va_space
+Checking for transparent hugepage support ... FAIL
+WARNING: transparent hugepages are enabled.
+echo never > /sys/kernel/mm/transparent_hugepage/enabled
+WARNING: transparent hugepage defrag is enabled.
+echo never > /sys/kernel/mm/transparent_hugepage/defrag
+WARNING: khugepaged defrag is enabled.
+echo 0 > /sys/kernel/mm/transparent_hugepage/khugepaged/defrag
+Checking for core file pattern ... PASS
+Checking for hard link protection ... PASS
+Checking for asymmetric cores ... PASS
+----- exit status: 1 -----

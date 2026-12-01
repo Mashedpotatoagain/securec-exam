@@ -1,0 +1,71 @@
+SecureC Exam: probe from outside the server
+started (UTC): 20261126T153144Z   from: dic-server (Linux 6.8.0-138-generic)
+server 127.0.0.1; https port 8443, http port 8080, worker listener port 9443 (expected closed)
+certificate authority: given in CA_PEM
+
+=== the public listener
+
+$ curl https://exam.validation.test:8443/api/v1/health
+{"data":{"service":"securec-exam","status":"ok","version":"0.1.0","institution":"Deployment Validation","min_client_version":"0.1.0","server_time":"2026-11-26T15:31:43.985188Z"}}
+[exit status 0]
+  PASS              the API answers through the proxy, certificate verified
+
+$ curl https://exam.validation.test:8443/api/v1/health/ready --output /dev/null --write-out %\{http_code\}
+200
+[exit status 0]
+  PASS              readiness (HTTP 200)
+
+$ curl https://exam.validation.test:8443/ --output /dev/null --write-out %\{http_code\}
+200
+[exit status 0]
+  PASS              the portal (HTTP 200)
+
+$ curl https://exam.validation.test:8443/internal/v1/worker/claim --output /dev/null --write-out %\{http_code\}
+404
+[exit status 0]
+  PASS              the worker API is not served by the public listener (HTTP 404)
+
+$ curl https://exam.validation.test:8443/internal/health --output /dev/null --write-out %\{http_code\}
+404
+[exit status 0]
+  PASS              the internal health path is not served by the public listener (HTTP 404)
+
+$ curl https://exam.validation.test:8443/api/v1/docs --output /dev/null --write-out %\{http_code\}
+404
+[exit status 0]
+  PASS              the interactive API documentation is off (HTTP 404)
+
+$ curl --output /dev/null --write-out %\{http_code\}\ %\{redirect_url\} http://exam.validation.test:8080/some/path\?x=1
+301 https://exam.validation.test/some/path?x=1
+[exit status 0]
+  PASS              plain HTTP redirects to https on the standard port
+
+$ curl --dump-header - --output /dev/null https://exam.validation.test:8443/api/v1/health
+HTTP/2 200 
+server: nginx
+date: Thu, 26 Nov 2026 15:31:44 GMT
+content-type: application/json
+content-length: 178
+vary: Origin
+x-request-id: e29fb633a677bb69
+x-frame-options: DENY
+cache-control: no-store
+content-security-policy: default-src 'none'; frame-ancestors 'none'
+strict-transport-security: max-age=31536000; includeSubDomains
+x-content-type-options: nosniff
+referrer-policy: no-referrer
+
+[exit status 0]
+  PASS              Strict-Transport-Security is sent exactly once
+
+=== the worker listener (expected: closed)
+
+$ curl https://exam-internal.validation.test:9443/internal/health
+curl: (35) error:0A000126:SSL routines::unexpected eof while reading
+[exit status 35]
+  PASS              the worker listener cannot be reached from here (curl exit status 35)
+
+=== ports that must not answer
+  UNABLE_TO_VERIFY  no port list was given: on this path only the forwarded ports can be tried, so the others were not probed
+
+result: no check failed

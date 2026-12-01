@@ -1,0 +1,54 @@
+SecureC Exam execution worker: container validation
+started (UTC): 20261126T175226Z
+project: securec-validate-worker    steps: connect
+source tree (git write-tree, given by the caller): cfab916a70878c7d57079da409c3b08ead8c1b13
+
+=== connect: Start the worker against the server named in .env
+  note              server: https://exam-internal.validation.test:9443; worker name: validation-worker-1
+
+$ compose_connect up -d
+ Container securec-validate-worker-worker-1 Creating 
+ Container securec-validate-worker-worker-1 Created 
+ Container securec-validate-worker-worker-1 Starting 
+ Container securec-validate-worker-worker-1 Started 
+[exit status 0] docker compose up -d
+  PASS              docker compose up -d
+
+$ sh -c docker\ logs\ \'9ab42873b17147ca7169b3fea3be0513d3ad38e7057d484df55fc1fc8d67b19c\'\ 2\>\&1\ \|\ tail\ -n\ 40
+2026-11-26 17:52:27,320 INFO securec.worker worker validation-worker-1 starting: sandbox=isolate api=https://exam-internal.validation.test:9443
+2026-11-26 17:52:33,044 INFO securec.worker self-test: passed (19 probes, 0 failed, sandbox=isolate)
+2026-11-26 17:52:33,057 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 403 Forbidden"
+2026-11-26 17:52:33,057 WARNING securec.worker claim failed: Client error '403 Forbidden' for url 'https://exam-internal.validation.test:9443/internal/v1/worker/claim'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/403 (retrying in 1 s)
+2026-11-26 17:52:33,067 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat "HTTP/1.1 200 OK"
+2026-11-26 17:52:39,145 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-11-26 17:52:39,185 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-11-26 17:52:43,078 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat "HTTP/1.1 200 OK"
+2026-11-26 17:52:44,229 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-11-26 17:52:44,259 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-11-26 17:52:49,304 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-11-26 17:52:49,339 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-11-26 17:52:53,089 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat "HTTP/1.1 200 OK"
+2026-11-26 17:52:54,389 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+2026-11-26 17:52:54,415 INFO httpx HTTP Request: POST https://exam-internal.validation.test:9443/internal/v1/worker/claim "HTTP/1.1 200 OK"
+[exit status 0] the worker's log
+  PASS              the worker ran its self-test at start and it passed
+  FAIL              the worker's log shows a refusal or a connection problem
+
+$ docker inspect --format health\ \{\{.State.Health.Status\}\}\,\ state\ \{\{.State.Status\}\}\,\ restarts\ \{\{.RestartCount\}\} 9ab42873b17147ca7169b3fea3be0513d3ad38e7057d484df55fc1fc8d67b19c
+health healthy, state running, restarts 0
+[exit status 0] container state
+  PASS              the worker container is running and healthy
+  note              the worker is left RUNNING. Whether the server accepts it shows on the server: readiness reports the number of accepted workers.
+
+=== results
+  the worker host                               Not run
+  build                                         Not run
+  refusals of a wrongly shaped container        Not run
+  self-test as deployed                         Not run
+  isolate's own environment check               Not run
+  sandbox host suite in the container           Not run
+  every privilege of the shape is needed        Not run
+  connected to a server                         Failed (1 of 4 checks)
+
+evidence file: /home/securec/src/docs/evidence/deployment/worker-validation-20261126T175226Z.txt

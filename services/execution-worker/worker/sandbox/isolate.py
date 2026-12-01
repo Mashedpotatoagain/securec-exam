@@ -20,20 +20,23 @@ the run, and are never reset while the box exists: the out-of-memory flag and
 the peak memory figure. ``IsolateBox`` remembers what earlier steps reported so
 that one run is not blamed for another (see ``classify_run``).
 
-STATUS: Implemented but untested. This module has not been executed: the
-development machine has no Linux kernel. Its options and metadata fields were
-checked by reading the isolate 2.7 manual page and source (and those of 2.0,
-which the worker image pinned when this module was first written). Argument
-construction and result classification are unit-tested with metadata written
-by hand from that reading, not recorded from a real run. The isolation itself
-must be validated on the worker host: see ``docs/SANDBOX_VALIDATION.md``.
+STATUS: first run against real isolate on 2026-11-26, on one host (a KVM guest
+with Ubuntu 24.04.5, kernel 6.8, isolate 2.7 set up as its manual describes for
+systemd hosts). What ran, what it showed and what it did not is in
+``docs/SANDBOX_VALIDATION.md``. It has not run inside the worker container. On
+the development machine, which has no Linux kernel, argument construction and
+result classification are unit-tested, partly with metadata written by hand
+from isolate's source and partly with metadata recorded from that real run.
+The isolation must be validated again on every new host, kernel or isolate.
 """
 
 from __future__ import annotations
 
+import glob
 import logging
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -72,6 +75,35 @@ RECOVER_TIMEOUT_SECONDS = LONGEST_RUN_SECONDS + 15.0
 
 class SandboxError(RuntimeError):
     pass
+
+
+def meta_dir_prefix(box_id: int) -> str:
+    """Start of the name of the directory that holds isolate's metadata file for one box."""
+    return f"securec-meta-{box_id}-"
+
+
+def remove_stale_meta_dirs(box_id: int) -> int:
+    """Remove metadata directories that a killed worker left behind for this box.
+
+    A worker that is killed cannot remove the directory its box was using
+    (seen on the first real run: one directory per killed worker stayed in
+    /tmp). The name carries the box number, so the worker that owns the box can
+    find it again. The temporary directory is shared with other users, so only
+    real directories that belong to this user are touched. Returns how many
+    were removed.
+    """
+    me = os.getuid() if hasattr(os, "getuid") else None
+    removed = 0
+    for path in glob.glob(os.path.join(tempfile.gettempdir(), meta_dir_prefix(box_id) + "*")):
+        try:
+            status = os.lstat(path)
+        except OSError:
+            continue
+        if not stat.S_ISDIR(status.st_mode) or (me is not None and status.st_uid != me):
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        removed += 1
+    return removed
 
 
 def parse_meta(text: str) -> dict[str, str]:
@@ -224,7 +256,7 @@ class IsolateBox:
         self._compiled = False
         self._oom_seen = False
         self._peak_kb: int | None = None
-        self._meta_dir = tempfile.mkdtemp(prefix="securec-meta-")
+        self._meta_dir = tempfile.mkdtemp(prefix=meta_dir_prefix(box_id))
         try:
             os.chmod(self._meta_dir, 0o700)
             self._control(["--cleanup"], check=False)
@@ -427,7 +459,8 @@ class IsolateSandbox:
         it started keeps running until that run's own time limit. ``--wait``
         blocks until such a process has finished, so that the box can be
         removed; the wait is bounded because isolate enforces the limit itself.
-        A box that never existed is not an error.
+        A box that never existed is not an error. Once a box is gone, the
+        metadata directory the killed worker kept for it is removed too.
         """
         problems: list[str] = []
         for box_id in self.box_ids():
@@ -441,5 +474,7 @@ class IsolateSandbox:
                 continue
             if completed.returncode != 0:
                 problems.append(f"box {box_id}: {completed.stderr.strip()[:200]}")
+                continue
+            remove_stale_meta_dirs(box_id)
         if problems:
             raise SandboxError("could not reset the boxes left by an earlier worker: " + "; ".join(problems))

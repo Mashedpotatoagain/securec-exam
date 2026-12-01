@@ -1,0 +1,181 @@
+command: /opt/securec-worker/venv/bin/python /home/securec/src/scripts/sandbox/show-isolate-reports.py
+date (UTC): 2026-11-26T17:51:06Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+
+===== a student program (linked list)
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6788", "csw-forced": "2", "csw-voluntary": "16", "exitcode": "0", "max-rss": "22272", "time": "0.031", "time-wall": "0.031"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6788", "csw-forced": "3", "csw-voluntary": "3", "exitcode": "0", "max-rss": "1792", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS: exit 0, signal None, cpu 1 ms, wall 1 ms, memory 1792 KB, 45 bytes of output: 'list: 5 1 4 2 8\nreversed: 8 2 4 1 5\nlength=5\n'
+
+===== who am I, where am I, what may I do
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6608", "csw-forced": "4", "csw-voluntary": "15", "exitcode": "0", "max-rss": "23936", "time": "0.040", "time-wall": "0.040"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.05 s: ''
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6608", "csw-forced": "1", "csw-voluntary": "3", "exitcode": "0", "max-rss": "1664", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS: exit 0, signal None, cpu 1 ms, wall 1 ms, memory 1664 KB, 312 bytes of output: 'uid=60880\neuid=60880\ngid=60880\negid=60880\npid=2\nppid=1\ncwd=/box\nsetuid0=refused\nsetgid0=refused\nmount=refused\nsethostname=refused\nchroot=refused\nmount_usr=ro,nosuid\nmount_box=rw,nosuid\nmount_tmp=rw,nosuid\nmount_etc=absent\nmount_home=absent\nCapPrm=0000000000000000\nCapEff=0000000000000000\nCapBnd=00000'
+
+===== exit status 3
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6712", "csw-forced": "2", "csw-voluntary": "16", "exitcode": "0", "max-rss": "17536", "time": "0.029", "time-wall": "0.029"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6712", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "3", "max-rss": "1412", "message": "Exited with error status 3", "status": "RE", "time": "0.001", "time-wall": "0.001"}
+   RUN RUNTIME_ERROR: exit 3, signal None, cpu 1 ms, wall 1 ms, memory 1412 KB, 0 bytes of output: ''
+
+===== null pointer
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6800", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "18688", "time": "0.029", "time-wall": "0.029"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6800", "csw-forced": "1", "csw-voluntary": "4", "exitsig": "11", "max-rss": "1540", "message": "Caught fatal signal 11", "status": "SG", "time": "0.001", "time-wall": "0.001"}
+   RUN SEGMENTATION_FAULT: exit None, signal 11, cpu 1 ms, wall 1 ms, memory 1540 KB, 0 bytes of output: ''
+
+===== busy loop, CPU limit 1 s
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6548", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "19200", "time": "0.029", "time-wall": "0.029"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6548", "csw-forced": "8", "csw-voluntary": "4", "killed": "1", "max-rss": "1536", "message": "Time limit exceeded", "status": "TO", "time": "1.600", "time-wall": "1.600"}
+   RUN TIME_LIMIT_EXCEEDED: exit None, signal None, cpu 1600 ms, wall 1600 ms, memory 1536 KB, 0 bytes of output: ''
+
+===== sleep, wall-clock limit 1.5 s
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6480", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "21120", "time": "0.027", "time-wall": "0.027"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.03 s: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6480", "csw-forced": "0", "csw-voluntary": "3", "killed": "1", "max-rss": "900", "message": "Time limit exceeded (wall clock)", "status": "TO", "time": "0.001", "time-wall": "1.600"}
+   RUN TIME_LIMIT_EXCEEDED: exit None, signal None, cpu 1 ms, wall 1600 ms, memory 900 KB, 8 bytes of output: 'started\n'
+
+===== memory hog under 64 MB, then a well-behaved run in the same box
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6620", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "22400", "time": "0.031", "time-wall": "0.032"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "71", "csw-voluntary": "3", "exitsig": "9", "max-rss": "66944", "message": "Caught fatal signal 9", "status": "SG", "time": "0.038", "time-wall": "0.037"}
+   RUN MEMORY_LIMIT_EXCEEDED: exit None, signal 9, cpu 38 ms, wall 37 ms, memory 65536 KB, 208 bytes of output: 'touched 4 MB\ntouched 8 MB\ntouched 12 MB\ntouched 16 MB\ntouched 20 MB\ntouched 24 MB\ntouched 28 MB\ntouched 32 MB\ntouched 36 MB\ntouched 40 MB\ntouched 44 MB\ntouched 48 MB\ntouched 52 MB\ntouched 56 MB\ntouched 60 MB\n'
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "0", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1664", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS: exit 0, signal None, cpu 1 ms, wall 1 ms, memory 1664 KB, 5 bytes of output: 'fine\n'
+
+===== four children of 40 MB under 64 MB
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6568", "csw-forced": "3", "csw-voluntary": "18", "exitcode": "0", "max-rss": "23680", "time": "0.037", "time-wall": "0.037"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "546", "csw-voluntary": "13", "exitcode": "0", "max-rss": "41472", "time": "0.122", "time-wall": "1.046"}
+   RUN MEMORY_LIMIT_EXCEEDED: exit 0, signal None, cpu 122 ms, wall 1046 ms, memory 65536 KB, 21 bytes of output: 'started=4 survived=1\n'
+
+===== endless output to stdout, to stderr, then a quiet run in the same box
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6812", "csw-forced": "3", "csw-voluntary": "16", "exitcode": "0", "max-rss": "22144", "time": "0.024", "time-wall": "0.025"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.03 s: ''
+   isolate report [main] exit status 1, output cap hit: True, worker's own time-out: False
+      {"cg-mem": "6812", "csw-forced": "3", "csw-voluntary": "5", "exitsig": "15", "killed": "1", "max-rss": "1540", "message": "Interrupted", "status": "SG", "time": "0.009", "time-wall": "0.009"}
+   RUN OUTPUT_LIMIT_EXCEEDED: exit None, signal None, cpu 9 ms, wall 9 ms, memory 1540 KB, 16384 bytes of output: 'OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO'
+   isolate report [main] exit status 1, output cap hit: True, worker's own time-out: False
+      {"cg-mem": "6812", "csw-forced": "3", "csw-voluntary": "4", "exitsig": "15", "killed": "1", "max-rss": "1540", "message": "Interrupted", "status": "SG", "time": "0.009", "time-wall": "0.008"}
+   RUN OUTPUT_LIMIT_EXCEEDED: exit None, signal None, cpu 9 ms, wall 8 ms, memory 1540 KB, 0 bytes of output: ''
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6812", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1664", "time": "0.001", "time-wall": "0.000"}
+   RUN SUCCESS: exit 0, signal None, cpu 1 ms, wall 0 ms, memory 1664 KB, 6 bytes of output: 'quiet\n'
+
+===== one file past a 1 MB file-size limit (signal ignored, then not)
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6908", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "23424", "time": "0.034", "time-wall": "0.035"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6908", "csw-forced": "2", "csw-voluntary": "3", "exitcode": "0", "max-rss": "1920", "time": "0.002", "time-wall": "0.001"}
+   RUN SUCCESS: exit 0, signal None, cpu 2 ms, wall 1 ms, memory 1920 KB, 30 bytes of output: 'stopped=EFBIG\nwritten_kb=1024\n'
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6908", "csw-forced": "1", "csw-voluntary": "4", "exitsig": "25", "max-rss": "1664", "message": "Caught fatal signal 25", "status": "SG", "time": "0.001", "time-wall": "0.001"}
+   RUN OUTPUT_LIMIT_EXCEEDED: exit None, signal 25, cpu 1 ms, wall 1 ms, memory 1664 KB, 0 bytes of output: ''
+
+===== many files under a 64 MB memory limit
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6408", "csw-forced": "5", "csw-voluntary": "16", "exitcode": "0", "max-rss": "23552", "time": "0.027", "time-wall": "0.028"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "4", "csw-voluntary": "4", "exitsig": "9", "max-rss": "2432", "message": "Caught fatal signal 9", "status": "SG", "time": "0.025", "time-wall": "0.025"}
+   RUN MEMORY_LIMIT_EXCEEDED: exit None, signal 9, cpu 25 ms, wall 25 ms, memory 65536 KB, 83 bytes of output: 'wrote 8 MB\nwrote 16 MB\nwrote 24 MB\nwrote 32 MB\nwrote 40 MB\nwrote 48 MB\nwrote 56 MB\n'
+
+===== fork bomb held to 8 processes, three runs in one box
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6588", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "19328", "time": "0.026", "time-wall": "0.026"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.03 s: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "131072", "csw-forced": "1004", "csw-voluntary": "9", "killed": "1", "max-rss": "1540", "message": "Time limit exceeded", "status": "TO", "time": "3.970", "time-wall": "0.801"}
+   RUN TIME_LIMIT_EXCEEDED: exit None, signal None, cpu 3970 ms, wall 801 ms, memory 131072 KB, 0 bytes of output: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "131072", "cg-oom-killed": "1", "csw-forced": "212", "csw-voluntary": "9", "max-rss": "1540", "message": "Time limit exceeded", "status": "TO", "time": "3.764", "time-wall": "0.763"}
+   RUN MEMORY_LIMIT_EXCEEDED: exit None, signal None, cpu 3764 ms, wall 763 ms, memory 1540 KB, 0 bytes of output: ''
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "131072", "cg-oom-killed": "1", "csw-forced": "0", "csw-voluntary": "4", "killed": "1", "max-rss": "900", "message": "Time limit exceeded", "status": "TO", "time": "3.949", "time-wall": "0.800"}
+   RUN TIME_LIMIT_EXCEEDED: exit None, signal None, cpu 3949 ms, wall 800 ms, memory 900 KB, 0 bytes of output: ''
+
+===== a source that includes /etc/passwd
+   isolate report [gcc] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "3404", "csw-forced": "3", "csw-voluntary": "6", "exitcode": "1", "max-rss": "10112", "message": "Exited with error status 1", "status": "RE", "time": "0.005", "time-wall": "0.005"}
+   COMPILE ERROR, 0 warnings, 151 bytes of diagnostics, 0.01 s: 'main.c:1:10: fatal error: /etc/passwd: No such file or directory\n    1 | #include "/etc/passwd"\n      |          ^~~~~~~~~~~~~\ncompilation terminated.\n'
+
+===== a source that asks the assembler for /etc/passwd
+   isolate report [gcc] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "4924", "csw-forced": "2", "csw-voluntary": "10", "exitcode": "1", "max-rss": "19712", "message": "Exited with error status 1", "status": "RE", "time": "0.011", "time-wall": "0.011"}
+   COMPILE ERROR, 0 warnings, 91 bytes of diagnostics, 0.02 s: '/tmp/ccUWx1MZ.s: Assembler messages:\n/tmp/ccUWx1MZ.s:7: Error: file not found: /etc/passwd\n'
+
+===== compile bomb under 256 MB
+   isolate report [gcc] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "262144", "cg-oom-killed": "1", "csw-forced": "174", "csw-voluntary": "7", "exitcode": "1", "max-rss": "267876", "message": "Exited with error status 1", "status": "RE", "time": "0.166", "time-wall": "0.167"}
+   COMPILE ERROR, 0 warnings, 118 bytes of diagnostics, 0.17 s: 'Compilation exceeded the memory limit.\ngcc: fatal error: Killed signal terminated program cc1\ncompilation terminated.\n'
+
+===== a large source given 0.3 s to compile
+   isolate report [gcc] exit status 1, output cap hit: True, worker's own time-out: False
+      {"cg-mem": "8672", "csw-forced": "0", "csw-voluntary": "4", "killed": "1", "max-rss": "896", "message": "Time limit exceeded", "status": "TO", "time": "0.901", "time-wall": "0.900"}
+   COMPILE TIMEOUT, 0 warnings, 65598 bytes of diagnostics, 0.91 s: "Compilation exceeded the time limit.\nmain.c: In function 'unused_function_0':\nmain.c:1:40: warning: unused variable 'unused_variable' [-Wunused-variable]\n    1 | static int unused_function_0(void){int"
+
+===== a source with thousands of warnings
+   isolate report [gcc] exit status 0, output cap hit: True, worker's own time-out: False
+      {"cg-mem": "31368", "csw-forced": "11", "csw-voluntary": "16", "exitcode": "0", "max-rss": "45072", "time": "1.153", "time-wall": "1.154"}
+   COMPILE SUCCESS_WITH_WARNINGS, 251 warnings, 65561 bytes of diagnostics, 1.16 s: "main.c: In function 'unused_function_0':\nmain.c:1:40: warning: unused variable 'unused_variable' [-Wunused-variable]\n    1 | static int unused_function_0(void){int unused_variable;return 0;}\n      |  "
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "31368", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1540", "time": "0.001", "time-wall": "0.000"}
+   RUN SUCCESS: exit 0, signal None, cpu 1 ms, wall 0 ms, memory 1540 KB, 6 bytes of output: 'built\n'
+
+===== what a program can learn about the host
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6896", "csw-forced": "2", "csw-voluntary": "18", "exitcode": "0", "max-rss": "23424", "time": "0.029", "time-wall": "0.029"}
+   COMPILE SUCCESS, 0 warnings, 0 bytes of diagnostics, 0.04 s: ''
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6896", "csw-forced": "0", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1664", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS: exit 0, signal None, cpu 1 ms, wall 1 ms, memory 1664 KB, 171 bytes of output: 'hostname=securec-worker\nkernel=6.8.0-147-generic\nprocessors=6\nmeminfo=MemTotal:        6065668 kB\nentries: /dev=194 /dev/pts=0 /dev/mqueue=0 /dev/shm=0 /tmp=0 /proc/sys=8\n'
+
+===== endless output with isolate KILLED OUTRIGHT, as the worker did before 2026-11-26
+   (the worker now asks isolate to stop; this shows what the old way left behind)
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "7160", "csw-forced": "4", "csw-voluntary": "15", "exitcode": "0", "max-rss": "22144", "time": "0.028", "time-wall": "0.028"}
+   isolate report [main] exit status -9, output cap hit: True, worker's own time-out: False
+      {}
+   RUN OUTPUT_LIMIT_EXCEEDED (with an empty report the worker used to say SERVICE_UNAVAILABLE here)
+   isolate report [main] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "7160", "csw-forced": "1", "csw-voluntary": "3", "exitcode": "0", "max-rss": "1664", "time": "0.001", "time-wall": "0.001"}
+   the next run in the same box: SUCCESS 'quiet\n'
+
+===== a sleeping program, cancelled after one second
+   isolate report [gcc] exit status 0, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6904", "csw-forced": "2", "csw-voluntary": "16", "exitcode": "0", "max-rss": "21120", "time": "0.025", "time-wall": "0.026"}
+   isolate report [main] exit status 1, output cap hit: False, worker's own time-out: False
+      {"cg-mem": "6904", "csw-forced": "1", "csw-voluntary": "5", "exitsig": "15", "killed": "1", "max-rss": "1536", "message": "Interrupted", "status": "SG", "time": "0.001", "time-wall": "0.999"}
+   RUN CANCELLED; isolate had stopped 0.00 s after it was asked to
+
+done
+----- exit status: 0 -----

@@ -58,7 +58,7 @@ BUILD_WORKER_IMAGE=0
 ONLY=""
 HOST_OPTIONS_GIVEN=0
 
-ALL_STEPS="config nginx build start migrate health routing websocket tls isolation prodconfig persistence restart backup second teardown"
+ALL_STEPS="config nginx build start migrate health routing websocket tls isolation prodconfig exam persistence restart scale backup second teardown"
 
 usage() {
   cat <<'USAGE'
@@ -66,11 +66,11 @@ Usage: scripts/deploy/validate-deployment.sh [options]
 
   --allow-destructive     also run the steps that stop, kill, restore or remove
                           things inside the validation project: persistence,
-                          restart, backup and teardown
+                          restart, scale, backup and teardown
   --only LIST             run only these steps (comma-separated), in this order:
                           config nginx build start migrate health routing
-                          websocket tls isolation prodconfig persistence
-                          restart backup second teardown
+                          websocket tls isolation prodconfig exam persistence
+                          restart scale backup second teardown
   --project NAME          Compose project name; must begin with "securec-validate"
   --public-host NAME      host name of the public listener (default exam.validation.test)
   --internal-host NAME    host name of the worker listener (default exam-internal.validation.test)
@@ -141,6 +141,8 @@ ENV_FILE="${ROOT}/.env.${PROJECT}"
 CERT_DIR="${ROOT}/infrastructure/nginx/certs"
 CERT_MARKER="${CERT_DIR}/.generated-by-validate-deployment"
 CERT_KIND="none"
+# Sign-in details of the synthetic examination (step "exam"). Secret; ignored by Git and by image builds.
+EXAM_STATE="${ROOT}/.env.${PROJECT}.exam.json"
 mkdir -p "${EVIDENCE_DIR}" || exit 2
 if [ "${SIMULATION}" = "1" ]; then
   EVIDENCE="${EVIDENCE_DIR}/SIMULATION-validation-${STAMP}.txt"
@@ -750,6 +752,21 @@ step_routing() {
     pcurl --request POST --header "Authorization: Bearer ${WORKER_TOKEN}" --header 'Content-Type: application/json' \
     --data '{"worker_id":"validation-probe","wait_seconds":0}' "${base}/internal/v1/worker/claim"
   expect_http "/internal/health is not served by the public listener" 404 pcurl "${base}/internal/health"
+  # Sign-in redirects carry one-time codes in the query string, so no log may hold one.
+  local canary="querycanary${STAMP,,}" service leaked=""
+  record "a request with a marked query string" pcurl --output /dev/null --write-out '%{http_code}' \
+    "${base}/api/v1/auth/config?code=${canary}&state=${canary}"
+  sleep 2
+  for service in proxy api internal scheduler admin-web; do
+    if docker logs "$(container_id "${service}")" 2>&1 | grep -q "${canary}"; then leaked="${leaked} ${service}"; fi
+  done
+  if [ "${LAST_OUTPUT}" != "200" ]; then
+    fail "the request with a query string was answered ${LAST_OUTPUT}, not 200"
+  elif [ -z "${leaked}" ]; then
+    pass "a query string sent through the proxy appears in no container's log"
+  else
+    fail "the query string of a request was written to the log of:${leaked}"
+  fi
   expect_http "the interactive API documentation is off" 404 pcurl "${base}/api/v1/docs"
   expect_http "the OpenAPI document is off" 404 pcurl "${base}/api/v1/openapi.json"
   # The worker listener.
@@ -1072,6 +1089,64 @@ step_prodconfig() {
   expect_http "the stack still answers after these one-off containers" 200 pcurl "https://${PUBLIC_HOST}/api/v1/health/ready"
 }
 
+# ----- a synthetic examination (extra): sign-in, and one compile-and-run job when a worker is connected ----------------
+
+step_exam() {
+  begin exam "A synthetic examination: staff and student sign-in through the proxy, and a compile-and-run job"
+  need_stack || return 0
+  if ! command -v python3 > /dev/null 2>&1; then
+    unable "python3 is needed on this host for the synthetic examination"
+    return 0
+  fi
+  ensure_certificates || return 0
+  local ca="${CA_ARGS[1]:-}" admin_email admin_password workers
+  local -a ca_option=()
+  [ -n "${ca}" ] && ca_option=(--ca "${ca}")
+  if [ -f "${EXAM_STATE}" ]; then
+    note "reusing the synthetic examination of an earlier run (${EXAM_STATE#"${ROOT}/"})"
+  else
+    admin_email="validation-admin-${STAMP,,}@validation.test"
+    # Letters, digits and hyphens: nothing the shell quotes, so the masking of the evidence file matches it.
+    admin_password="Val-$(openssl rand -hex 8)-Aa1"
+    SECRETS+=("${admin_password}")
+    expect_output "create an administrator with the command-line tool" 'Administrator .* created' \
+      compose exec -T api python -m app.cli create-admin --email "${admin_email}" --name "Validation Administrator" \
+      --password "${admin_password}"
+    expect_output "an administrator, an instructor, a course, an examination and a roster, all through the proxy" \
+      'ok: examination .* published with 3 synthetic students' \
+      env "SYNTH_ADMIN_EMAIL=${admin_email}" "SYNTH_ADMIN_PASSWORD=${admin_password}" \
+      python3 scripts/deploy/synthetic_exam.py setup --state "${EXAM_STATE}" \
+      --base "https://${PUBLIC_HOST}" --connect 127.0.0.1 ${ca_option[@]+"${ca_option[@]}"} --students 3
+    [ -f "${EXAM_STATE}" ] || return 0
+  fi
+  record "staff and student sign-in" python3 scripts/deploy/synthetic_exam.py signin --state "${EXAM_STATE}"
+  if printf '%s' "${LAST_OUTPUT}" | grep -q '^ok: staff sign-in'; then pass "a staff account signs in through the proxy"; else fail "the staff sign-in failed"; fi
+  if [ "$(printf '%s\n' "${LAST_OUTPUT}" | grep -c '^ok: student sign-in')" = "3" ]; then
+    pass "three synthetic students sign in with their examination credentials"
+  else
+    fail "not every synthetic student could sign in"
+  fi
+  if printf '%s' "${LAST_OUTPUT}" | grep -q '^ok: a wrong credential is refused'; then pass "a wrong credential is refused"; else fail "a wrong credential was not refused"; fi
+  record "accepted execution workers, as readiness reports them" pcurl "https://${PUBLIC_HOST}/api/v1/health/ready"
+  workers="$(printf '%s' "${LAST_OUTPUT}" | sed -n 's/.*"workers" *: *\([0-9]*\).*/\1/p')"
+  if [ "${workers:-0}" -ge 1 ] 2> /dev/null; then
+    note "${workers} accepted execution worker(s) connected: running real jobs"
+    record "one student compiles and runs three programs through the proxy" \
+      python3 scripts/deploy/synthetic_exam.py run-job --state "${EXAM_STATE}" --timeout 240
+    case $? in
+      0) ;;
+      3) unable "the job was never taken by a worker" ;;
+      *) fail "the compile-and-run job did not end as expected (see the evidence file)" ;;
+    esac
+    if printf '%s' "${LAST_OUTPUT}" | grep -q '^ok: the correct program compiled, ran in the sandbox'; then pass "a correct program was compiled and run by the worker and passed the sample test"; else fail "the correct program did not pass"; fi
+    if printf '%s' "${LAST_OUTPUT}" | grep -q '^ok: the broken program was reported as a compile error'; then pass "a program that does not compile comes back with the compiler's diagnostics"; else fail "the compile error was not reported as one"; fi
+    if printf '%s' "${LAST_OUTPUT}" | grep -q '^ok: the endless program was stopped at its time limit'; then pass "a program that never ends is stopped at its time limit"; else fail "the endless program was not stopped at its time limit"; fi
+  else
+    unable "no accepted execution worker is connected (readiness reports ${workers:-none}), so no compile-and-run job was tried. This script never starts a worker."
+  fi
+  note "sign-in details for a person at a second computer: ${EXAM_STATE#"${ROOT}/"} on this host (mode 600; never copy it into the repository)"
+}
+
 # ----- synthetic records ----------------------------------------------------------------------------------------
 
 # Creates one administrator account with a made-up address. The generated
@@ -1163,6 +1238,104 @@ step_restart() {
   expect_ok "docker compose restart (all services at once)" compose restart
   if wait_http 200 180 pcurl "${ready}"; then pass "the stack is ready through the proxy after a restart of everything"; else fail "the stack is not ready 180 s after a restart of everything"; fi
   note "not covered here: a reboot of the host and a restart of the Docker daemon (docs/DEPLOYMENT_VALIDATION.md, manual checks)"
+}
+
+# ----- scaling the API (extra) ------------------------------------------------------------------------------------------
+
+api_containers() {
+  compose ps --quiet api 2> /dev/null
+}
+
+healthy_api_count() {
+  local id count=0
+  for id in $(api_containers); do
+    if [ "$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "${id}" 2> /dev/null)" = "healthy" ]; then
+      count=$((count + 1))
+    fi
+  done
+  echo "${count}"
+}
+
+# requests_through_proxy <count>: sends that many requests for a path the API
+# writes an access-log line for (the health paths are not logged) and prints
+# one status code per line (000 when the client gave up).
+requests_through_proxy() {
+  local count="$1" i
+  for ((i = 0; i < count; i++)); do
+    pcurl --output /dev/null --write-out '%{http_code}\n' "https://${PUBLIC_HOST}/api/v1/auth/config" 2> /dev/null < /dev/null
+  done
+}
+
+# served_since <time>: one line per API container, "<name> <requests it logged since then>"
+served_since() {
+  local id name
+  for id in $(api_containers); do
+    name="$(docker inspect --format '{{.Name}}' "${id}" | sed 's#^/##')"
+    printf '%s %s\n' "${name}" "$(docker logs --since "$1" "${id}" 2>&1 | grep -c '"path": "/api/v1/auth/config"')"
+  done
+}
+
+step_scale() {
+  require_destructive scale "Scale the API and see whether the proxy finds the replicas without a reload" \
+    "This step adds and removes API containers of ${PROJECT}." || return 0
+  need_stack || return 0
+  local replicas waited since good served idle attempt sent codes
+  note "the proxy is not reloaded or restarted anywhere in this step"
+  record "nginx master process before scaling" compose exec -T proxy sh -c 'echo "pid $(cat /run/nginx.pid) started $(stat -c %y /run/nginx.pid)"'
+  local master_before="${LAST_OUTPUT}"
+  for replicas in 2 4 1; do
+    expect_ok "scale the API to ${replicas} (docker compose up -d --no-deps --no-recreate --scale api=${replicas} api)" \
+      compose up -d --no-deps --no-recreate --scale "api=${replicas}" api
+    waited=0
+    while [ "$(healthy_api_count)" != "${replicas}" ] && [ "${waited}" -lt 240 ]; do
+      sleep 3
+      waited=$((waited + 3))
+    done
+    if [ "$(healthy_api_count)" = "${replicas}" ]; then
+      pass "${replicas} API container(s) healthy after ${waited} s"
+    else
+      fail "expected ${replicas} healthy API container(s), found $(healthy_api_count) after ${waited} s"
+      continue
+    fi
+    record "what Docker's DNS answers for 'api' inside the proxy" compose exec -T proxy nslookup api 127.0.0.11
+    # The proxy looks the name up again every ten seconds. Give it up to a
+    # minute, sending requests all the while, and look at who served them.
+    since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    sent=0
+    codes=""
+    idle="unknown"
+    for attempt in 1 2 3 4 5 6; do
+      codes="${codes}$(requests_through_proxy 40)"$'\n'
+      sent=$((sent + 40))
+      served="$(served_since "${since}")"
+      idle="$(printf '%s\n' "${served}" | awk '$2 == 0' | wc -l | tr -d ' ')"
+      [ "${idle}" = "0" ] && break
+      sleep 10
+    done
+    say "    requests served per API container since ${since}:"
+    printf '%s\n' "${served}" | sed 's/^/      /' | redact | tee -a "${EVIDENCE}"
+    if [ "${idle}" = "0" ]; then
+      pass "with ${replicas} replica(s), every API container served requests through the proxy, with no reload (${sent} requests sent)"
+    else
+      fail "with ${replicas} replica(s), ${idle} API container(s) served nothing after ${sent} requests and about a minute: the proxy did not pick them up"
+    fi
+    good="$(printf '%s' "${codes}" | grep -c '^200$')"
+    say "    answers (count, status): $(printf '%s' "${codes}" | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+    record "what the proxy logged since ${since}, other than requests answered 200" \
+      sh -c "docker logs --since '${since}' '$(container_id proxy)' 2>&1 | grep -v '\" 200 ' | tail -n 30"
+    if [ "${good}" = "${sent}" ]; then
+      pass "all ${sent} requests were answered 200 while scaling to ${replicas}"
+    else
+      fail "$((sent - good)) of ${sent} requests were not answered 200 while scaling to ${replicas}"
+    fi
+  done
+  record "nginx master process after scaling" compose exec -T proxy sh -c 'echo "pid $(cat /run/nginx.pid) started $(stat -c %y /run/nginx.pid)"'
+  if [ "${LAST_OUTPUT}" = "${master_before}" ] && [ -n "${master_before}" ]; then
+    pass "the proxy was neither restarted nor reloaded during the step (same master process, same pid file)"
+  else
+    fail "the proxy's master process changed during the step: before '${master_before}', after '${LAST_OUTPUT}'"
+  fi
+  note "database connections: each replica may open up to its pool size; four replicas at the default pool exceed PostgreSQL's default limit under load (docs/DEPLOYMENT.md, section 12)"
 }
 
 # ----- 14. backup and restoration -------------------------------------------------------------------------------------
@@ -1266,8 +1439,8 @@ step_teardown() {
     expect_ok "docker compose down --volumes --remove-orphans" compose down --volumes --remove-orphans
     expect_output "no container, network or volume of the project is left" '^0 0 0$' \
       sh -c "echo \"\$(docker ps --all --quiet --filter 'label=com.docker.compose.project=${PROJECT}' | wc -l | tr -d ' ') \$(docker network ls --quiet --filter 'label=com.docker.compose.project=${PROJECT}' | wc -l | tr -d ' ') \$(docker volume ls --quiet --filter 'label=com.docker.compose.project=${PROJECT}' | wc -l | tr -d ' ')\""
-    rm -f "${ENV_FILE}"
-    note "removed ${ENV_FILE#"${ROOT}/"}"
+    rm -f "${ENV_FILE}" "${EXAM_STATE}"
+    note "removed ${ENV_FILE#"${ROOT}/"} and the sign-in details of the synthetic examination"
   else
     note "there is no ${ENV_FILE#"${ROOT}/"}: nothing of this project to remove"
   fi
@@ -1321,6 +1494,8 @@ summary() {
   say " 14  Verify database backup and restoration       $(result_of backup)"
   say " 15  Verify operation from a second computer      Not run (a person does it; the checklist is in the 'second' step above)"
   say "  -  extra: nginx -t on the three nginx files     $(result_of nginx)"
+  say "  -  extra: scale the API to 2, 4 and back to 1   $(result_of scale)"
+  say "  -  extra: synthetic examination, sign-in, job    $(result_of exam)"
   say ""
   for step in "${!FAILS[@]}"; do
     [ "${FAILS[${step}]}" -gt 0 ] && failed=1

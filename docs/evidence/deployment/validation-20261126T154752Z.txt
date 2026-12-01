@@ -1,0 +1,337 @@
+SecureC Exam deployment validation
+started (UTC): 20261126T154752Z
+project: securec-validate    steps: start migrate scale    destructive steps allowed: 1
+
+=== preflight: host, tools and refusals
+
+$ uname -a
+Linux securec-app 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[exit status 0] operating system
+
+$ sh -c cat\ /etc/os-release\ 2\>/dev/null\ \|\ head\ -n\ 4
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+[exit status 0] distribution
+
+$ sh -c nproc\ 2\>/dev/null\ \|\|\ echo\ unknown
+6
+[exit status 0] processors
+
+$ sh -c free\ -m\ 2\>/dev/null\ \|\|\ echo\ unknown
+               total        used        free      shared  buff/cache   available
+Mem:            7939         586        4896           1        2764        7353
+Swap:              0           0           0
+[exit status 0] memory
+
+$ sh -c df\ -h\ /var/lib/docker\ 2\>/dev/null\ \|\|\ df\ -h\ .
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        38G  3.8G   34G  10% /
+[exit status 0] disk space for Docker
+
+$ sh -c git\ rev-parse\ HEAD\ 2\>/dev/null\;\ echo\ \"files\ changed\ since\ that\ revision:\ \$\(git\ status\ --porcelain\ 2\>/dev/null\ \|\ wc\ -l\)\"
+files changed since that revision: 0
+[exit status 0] source revision
+
+$ docker version --format client\ \{\{.Client.Version\}\}\ server\ \{\{.Server.Version\}\}
+client 29.10.1 server 29.10.1
+[exit status 0] Docker Engine
+  note              Docker: client 29.10.1 server 29.10.1
+
+$ docker compose version --short
+5.8.0
+[exit status 0] Docker Compose
+  note              Compose: 5.8.0
+
+$ sh -c stat\ -fc\ %T\ /sys/fs/cgroup\ 2\>/dev/null\ \|\|\ echo\ unknown
+cgroup2fs
+[exit status 0] cgroup version
+
+$ docker ps --all --filter label=com.docker.compose.project=securec-exam --format \{\{.Names\}\}
+
+[exit status 0] production projects on this host (expected: none)
+  note              public name exam.validation.test; worker listener name exam-internal.validation.test bound to 127.0.0.1; external address 10.0.2.15
+  PASS              host accepted for a validation run
+
+=== start: Start the required services
+
+$ openssl req -x509 -new -newkey rsa:2048 -nodes -days 30 -sha256 -config /tmp/securec-validate.ju7Kvf/certs/ca.cnf -keyout /tmp/securec-validate.ju7Kvf/certs/ca.key -out /tmp/securec-validate.ju7Kvf/certs/ca.pem
+.....+................+..+...+.+.....+.+..+......+.+......+.....+...+.......+.....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*......+.........+....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*.............+...+.............+.........+..+..........+.....+....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+..+............+...+.........+......+...+....+.....+...+....+...+......+.....+....+.....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*.....+......+.+..+.+.........+...........+.......+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*..+...............+..+.+......+.....+...+.+..+..........+.....+....+...+............+.....+....+.....+............+....+...+........+.........+......+.............+......+...+.....+..........+...+...+.................+...+.......+..............+.+............+..+......+.......+......+..+...+............+...................+.....+...............+......+...+......+......+.......+.....+.+.....................+......+..+.............+..+......+.+........+.+..+...+....+..............................+.....+...+.......+..+....+.....+....+......+..+...+...............+......+....+..............+......+.+.....+.+...+.........+........+...............+...+.+...+...+.....+.........+.+..+......+.+.........+..+..........+..+...+....+...+...........+............+............+......+....+...+.....+....+....................+.+........+.+.....+...+......+.+...+..+......+.......+.....+...+....+...+...........+...............................+......+.................+......+.+.....+....+...........+...+...+.......+.....+...+....+........+.+..+..........+........+.......+...............+..+...+.......+..+.+.....+...+................+.....+....+..+...+.......+...+.........+......+......+......+..+.+......+...........+...+.+...+..+.........+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+-----
+[exit status 0] create a throw-away certificate authority
+
+$ openssl req -new -newkey rsa:2048 -nodes -config /tmp/securec-validate.ju7Kvf/certs/leaf.cnf -keyout /tmp/securec-validate.ju7Kvf/certs/privkey.pem -out /tmp/securec-validate.ju7Kvf/certs/leaf.csr
+.+......+...............+...+.......+...+..+.........+.+......+.....+.........+.+..+............+....+..+....+.....+...+...+...+.+...+..................+.....+............+.+..+....+...........+...+.+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*....+...+.+...............+.....+....+.....+......+............+...+.......+.....+....+...+.....+.+.....+.......+.....+....+...+..+.+...+...........+..........+...............+.........+.........+.....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*..+..+.+........+...............+....+..+.+.................+.+..............+...............+......+.+........+.+..+...+......+......+.............+..+.........+....+.........+.......................+...+.........+............+.........+.......+............+...+.....+...+....+..+...+..........+.....+......+.+......+.....+....+...+...+..+.+...........+.+...+..+...+......+.+..............+..............................+......+...+.+.........+..+....+...+...+...+.....+.+.........+.........+........+...+.+...+..+..................+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+.+.....+.......+.........+......+..+............+.+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*...+......+....+...............+..+.+.................+.+.....+.+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*.+.+.........+..+.........+.+.........+......+........+...+....+...+......+..+...+............+.............+..+.......+...+...+...........+.........+.......+..+.+..+.........+..........+...+..+...............+..................+.+..+..........+............+...+...+......+.....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+-----
+[exit status 0] create a key and a signing request for exam.validation.test
+
+$ openssl x509 -req -in /tmp/securec-validate.ju7Kvf/certs/leaf.csr -CA /tmp/securec-validate.ju7Kvf/certs/ca.pem -CAkey /tmp/securec-validate.ju7Kvf/certs/ca.key -CAcreateserial -days 30 -sha256 -extfile /tmp/securec-validate.ju7Kvf/certs/leaf.ext -out /tmp/securec-validate.ju7Kvf/certs/fullchain.pem
+Certificate request self-signature ok
+subject=CN = exam.validation.test
+[exit status 0] issue a 30-day certificate for exam.validation.test
+
+$ openssl req -new -newkey rsa:2048 -nodes -config /tmp/securec-validate.ju7Kvf/certs/internal-leaf.cnf -keyout /tmp/securec-validate.ju7Kvf/certs/internal-privkey.pem -out /tmp/securec-validate.ju7Kvf/certs/internal-leaf.csr
+...+........+...+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*...+.....+.+...+......+..+...+......+....+..............+.+..+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*.....+...+...+.+...+........+...+.+.....+.........+......+...............+...............+....+.....................+.....+...+...+....+...+........+....+.....................+........+.+...+...+.........+...+..+.............+........+.......+..+....+..+.............+......+...+..+...+.+.................+.......+..+.+..............+....+.........+...+..............+.............+......+..+.........+.+.........+.....+.+...+....................+....+..+....+.........+..+.+..............+................+........+.+...+.................+...+.......+...+..+.+........+.+......+.....+.......+......+..+.......+........+..........+........................+.....+...+............+.+..+...+.......+...+...+..............+..................+...+.+...........+...+.......+........+.+.....+.+..+.......+...+..+.+........+.+...........+.......+...+...+....................+.......+...+...........+....+...............+.........+........+.......+..+................+..+.+......+.....+......+...+.......+..............+.+..+.+.....+.......+........+....+........+..........+.....+.........+...+.+......+...+............+...+.....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+.+..+...+.........+............+....+......+......+..+...+..........+...+.....+....+............+.....+......+.......+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*..+..........+...+..+.........+..........+.....+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*.............+.......+.................+......+.+...+........+....+......+..............+.+..+.+.........+...........+.+......+.....+...+...............+.+..............+.+.....+.+..+...+...+.......+...+.....+....+..+.+.....+.......+..+..................+...+...+.......+..+.+......+......+..+...+....+..............+.+.....+.+...............+.........+...+........+.......+......+.........+..+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+-----
+[exit status 0] create a key and a signing request for exam-internal.validation.test
+
+$ openssl x509 -req -in /tmp/securec-validate.ju7Kvf/certs/internal-leaf.csr -CA /tmp/securec-validate.ju7Kvf/certs/ca.pem -CAkey /tmp/securec-validate.ju7Kvf/certs/ca.key -CAcreateserial -days 30 -sha256 -extfile /tmp/securec-validate.ju7Kvf/certs/internal-leaf.ext -out /tmp/securec-validate.ju7Kvf/certs/internal-fullchain.pem
+Certificate request self-signature ok
+subject=CN = exam-internal.validation.test
+[exit status 0] issue a 30-day certificate for exam-internal.validation.test
+  note              certificates: generated by this script (throw-away authority; says nothing about the real certificate)
+
+$ compose up -d
+ Network securec-validate_egress Creating 
+ Volume securec-validate_db-data Creating 
+ Network securec-validate_app Creating 
+ Network securec-validate_edge Creating 
+ Network securec-validate_data Creating 
+ Volume securec-validate_db-data Created 
+ Network securec-validate_egress Created 
+ Network securec-validate_edge Created 
+ Network securec-validate_data Created 
+ Container securec-validate-redis-1 Creating 
+ Container securec-validate-db-1 Creating 
+ Network securec-validate_app Created 
+ Container securec-validate-admin-web-1 Creating 
+ Container securec-validate-redis-1 Created 
+ Container securec-validate-admin-web-1 Created 
+ Container securec-validate-db-1 Created 
+ Container securec-validate-scheduler-1 Creating 
+ Container securec-validate-internal-1 Creating 
+ Container securec-validate-api-1 Creating 
+ Container securec-validate-scheduler-1 Created 
+ Container securec-validate-internal-1 Created 
+ Container securec-validate-api-1 Created 
+ Container securec-validate-proxy-1 Creating 
+ Container securec-validate-proxy-1 Created 
+ Container securec-validate-redis-1 Starting 
+ Container securec-validate-db-1 Starting 
+ Container securec-validate-admin-web-1 Starting 
+ Container securec-validate-redis-1 Started 
+ Container securec-validate-redis-1 Waiting 
+ Container securec-validate-db-1 Started 
+ Container securec-validate-db-1 Waiting 
+ Container securec-validate-admin-web-1 Started 
+ Container securec-validate-redis-1 Healthy 
+ Container securec-validate-db-1 Healthy 
+ Container securec-validate-scheduler-1 Starting 
+ Container securec-validate-internal-1 Starting 
+ Container securec-validate-api-1 Starting 
+ Container securec-validate-scheduler-1 Started 
+ Container securec-validate-internal-1 Started 
+ Container securec-validate-api-1 Started 
+ Container securec-validate-proxy-1 Starting 
+ Container securec-validate-proxy-1 Started 
+[exit status 0] docker compose up -d
+  PASS              docker compose up -d
+  PASS              db is running and healthy
+  PASS              redis is running and healthy
+  PASS              api is running and healthy
+  PASS              scheduler is running and healthy
+  PASS              internal is running and healthy
+  PASS              admin-web is running and healthy
+  PASS              proxy is running and healthy
+
+$ compose ps --all
+NAME                           IMAGE                     COMMAND                  SERVICE     CREATED          STATUS                    PORTS
+securec-validate-admin-web-1   securec/admin-web:0.1.0   "/docker-entrypoint.…"   admin-web   13 seconds ago   Up 13 seconds (healthy)   80/tcp, 8080/tcp
+securec-validate-api-1         securec/backend:0.1.0     "uvicorn app.main:ap…"   api         13 seconds ago   Up 7 seconds (healthy)    8000/tcp
+securec-validate-db-1          postgres:18-alpine        "docker-entrypoint.s…"   db          13 seconds ago   Up 13 seconds (healthy)   5432/tcp
+securec-validate-internal-1    securec/backend:0.1.0     "uvicorn app.interna…"   internal    13 seconds ago   Up 7 seconds (healthy)    8000/tcp
+securec-validate-proxy-1       nginx:1.30-alpine         "/docker-entrypoint.…"   proxy       13 seconds ago   Up 7 seconds (healthy)    0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 127.0.0.1:8443->8443/tcp
+securec-validate-redis-1       redis:8-alpine            "docker-entrypoint.s…"   redis       13 seconds ago   Up 13 seconds (healthy)   6379/tcp
+securec-validate-scheduler-1   securec/backend:0.1.0     "uvicorn app.main:ap…"   scheduler   13 seconds ago   Up 7 seconds (healthy)    8000/tcp
+[exit status 0] container states
+
+$ compose exec -T proxy nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+[exit status 0] the proxy accepts its configuration inside the stack
+  PASS              the proxy accepts its configuration inside the stack
+
+$ sh -c docker\ compose\ -p\ \'securec-validate\'\ --env-file\ \'/home/securec/src/.env.securec-validate\'\ -f\ \'infrastructure/deployment/docker-compose.prod.yml\'\ ps\ --services\ --status\ running\ \|\ sort\ \|\ tr\ \'\\n\'\ \'\ \'\ \|\ sed\ \'s/\ \$//\'
+admin-web api db internal proxy redis scheduler
+[exit status 0] exactly the seven services run; none of them is a worker
+  PASS              exactly the seven services run; none of them is a worker
+
+=== migrate: Apply database migrations
+
+$ compose exec -T api python -m app.cli migrate
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001, initial schema
+Database is at the latest revision.
+[exit status 0] python -m app.cli migrate
+  PASS              python -m app.cli migrate
+
+$ compose exec -T api python -m app.cli migrate
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+Database is at the latest revision.
+[exit status 0] a second run changes nothing and succeeds
+  PASS              a second run changes nothing and succeeds
+  PASS              schema revision recorded: 0001
+  PASS              the three append-only triggers exist: audit_logs_append_only,incident_reviews_no_update,security_events_no_update
+
+$ compose exec -T db psql --username securec --dbname securec --tuples-only --no-align --command SELECT\ count\(\*\)\ FROM\ roles
+5
+[exit status 0] the roles table was filled
+  PASS              the roles table was filled
+
+=== scale: Scale the API and see whether the proxy finds the replicas without a reload
+  note              the proxy is not reloaded or restarted anywhere in this step
+
+$ compose exec -T proxy sh -c echo\ \"pid\ \$\(cat\ /run/nginx.pid\)\ started\ \$\(stat\ -c\ %y\ /run/nginx.pid\)\"
+pid 1 started 2026-11-26 15:47:59.984896775 +0000
+[exit status 0] nginx master process before scaling
+
+$ compose up -d --no-deps --no-recreate --scale api=2 api
+ Container securec-validate-api-1 Running 
+ Container securec-validate-api-2 Creating 
+ Container securec-validate-api-2 Created 
+ Container securec-validate-api-2 Starting 
+ Container securec-validate-api-2 Started 
+[exit status 0] scale the API to 2 (docker compose up -d --no-deps --no-recreate --scale api=2 api)
+  PASS              scale the API to 2 (docker compose up -d --no-deps --no-recreate --scale api=2 api)
+  PASS              2 API container(s) healthy after 6 s
+
+$ compose exec -T proxy nslookup api 127.0.0.11
+Server:		127.0.0.11
+Address:	127.0.0.11:53
+
+Non-authoritative answer:
+
+Non-authoritative answer:
+Name:	api
+Address: 172.21.0.4
+Name:	api
+Address: 172.21.0.6
+[exit status 0] what Docker's DNS answers for 'api' inside the proxy
+    requests served per API container since 2026-11-26T15:48:17Z:
+      securec-validate-api-1 60
+      securec-validate-api-2 20
+  PASS              with 2 replica(s), every API container served requests through the proxy, with no reload (80 requests sent)
+    answers (count, status):  80 200;
+
+$ sh -c docker\ logs\ --since\ \'2026-11-26T15:48:17Z\'\ \'91b841fdd1e9b5b8bd28fa7f1a5afa136d00ea184fa31eaecf8395b820d118ce\'\ 2\>\&1\ \|\ grep\ -v\ \'\"\ 200\ \'\ \|\ tail\ -n\ 30
+127.0.0.1 [2026-11-26T15:48:20+00:00] "GET /" 301 162 0.000
+[exit status 0] what the proxy logged since 2026-11-26T15:48:17Z, other than requests answered 200
+  PASS              all 80 requests were answered 200 while scaling to 2
+
+$ compose up -d --no-deps --no-recreate --scale api=4 api
+ Container securec-validate-api-1 Running 
+ Container securec-validate-api-2 Running 
+ Container securec-validate-api-3 Creating 
+ Container securec-validate-api-4 Creating 
+ Container securec-validate-api-3 Created 
+ Container securec-validate-api-4 Created 
+ Container securec-validate-api-3 Starting 
+ Container securec-validate-api-3 Started 
+ Container securec-validate-api-4 Starting 
+ Container securec-validate-api-4 Started 
+[exit status 0] scale the API to 4 (docker compose up -d --no-deps --no-recreate --scale api=4 api)
+  PASS              scale the API to 4 (docker compose up -d --no-deps --no-recreate --scale api=4 api)
+  PASS              4 API container(s) healthy after 6 s
+
+$ compose exec -T proxy nslookup api 127.0.0.11
+Server:		127.0.0.11
+Address:	127.0.0.11:53
+
+Non-authoritative answer:
+
+Non-authoritative answer:
+Name:	api
+Address: 172.21.0.8
+Name:	api
+Address: 172.21.0.7
+Name:	api
+Address: 172.21.0.4
+Name:	api
+Address: 172.21.0.6
+[exit status 0] what Docker's DNS answers for 'api' inside the proxy
+    requests served per API container since 2026-11-26T15:48:36Z:
+      securec-validate-api-1 10
+      securec-validate-api-2 10
+      securec-validate-api-3 10
+      securec-validate-api-4 10
+  PASS              with 4 replica(s), every API container served requests through the proxy, with no reload (40 requests sent)
+    answers (count, status):  40 200;
+
+$ sh -c docker\ logs\ --since\ \'2026-11-26T15:48:36Z\'\ \'91b841fdd1e9b5b8bd28fa7f1a5afa136d00ea184fa31eaecf8395b820d118ce\'\ 2\>\&1\ \|\ grep\ -v\ \'\"\ 200\ \'\ \|\ tail\ -n\ 30
+
+[exit status 0] what the proxy logged since 2026-11-26T15:48:36Z, other than requests answered 200
+  PASS              all 40 requests were answered 200 while scaling to 4
+
+$ compose up -d --no-deps --no-recreate --scale api=1 api
+ Container securec-validate-api-1 Running 
+ Container securec-validate-api-2 Stopping 
+ Container securec-validate-api-3 Stopping 
+ Container securec-validate-api-4 Stopping 
+ Container securec-validate-api-3 Stopped 
+ Container securec-validate-api-3 Removing 
+ Container securec-validate-api-3 Removed 
+ Container securec-validate-api-4 Stopped 
+ Container securec-validate-api-4 Removing 
+ Container securec-validate-api-4 Removed 
+ Container securec-validate-api-2 Stopped 
+ Container securec-validate-api-2 Removing 
+ Container securec-validate-api-2 Removed 
+[exit status 0] scale the API to 1 (docker compose up -d --no-deps --no-recreate --scale api=1 api)
+  PASS              scale the API to 1 (docker compose up -d --no-deps --no-recreate --scale api=1 api)
+  PASS              1 API container(s) healthy after 0 s
+
+$ compose exec -T proxy nslookup api 127.0.0.11
+Server:		127.0.0.11
+Address:	127.0.0.11:53
+
+Non-authoritative answer:
+
+Non-authoritative answer:
+Name:	api
+Address: 172.21.0.4
+[exit status 0] what Docker's DNS answers for 'api' inside the proxy
+    requests served per API container since 2026-11-26T15:48:38Z:
+      securec-validate-api-1 39
+  PASS              with 1 replica(s), every API container served requests through the proxy, with no reload (40 requests sent)
+    answers (count, status):  39 200; 1 504;
+
+$ sh -c docker\ logs\ --since\ \'2026-11-26T15:48:38Z\'\ \'91b841fdd1e9b5b8bd28fa7f1a5afa136d00ea184fa31eaecf8395b820d118ce\'\ 2\>\&1\ \|\ grep\ -v\ \'\"\ 200\ \'\ \|\ tail\ -n\ 30
+2026/11/26 15:48:41 [error] 30#30: *153 upstream timed out (110: Operation timed out) while connecting to upstream, client: 172.19.0.1, server: _, request: "GET /api/v1/auth/config HTTP/2.0", upstream: "http://172.21.0.6:8000/api/v1/auth/config", host: "exam.validation.test"
+2026/11/26 15:48:44 [error] 30#30: *153 upstream timed out (110: Operation timed out) while connecting to upstream, client: 172.19.0.1, server: _, request: "GET /api/v1/auth/config HTTP/2.0", upstream: "http://172.21.0.7:8000/api/v1/auth/config", host: "exam.validation.test"
+172.19.0.1 [2026-11-26T15:48:44+00:00] "GET /api/v1/auth/config" 504 160 6.002
+[exit status 0] what the proxy logged since 2026-11-26T15:48:38Z, other than requests answered 200
+  FAIL              1 of 40 requests were not answered 200 while scaling to 1
+
+$ compose exec -T proxy sh -c echo\ \"pid\ \$\(cat\ /run/nginx.pid\)\ started\ \$\(stat\ -c\ %y\ /run/nginx.pid\)\"
+pid 1 started 2026-11-26 15:47:59.984896775 +0000
+[exit status 0] nginx master process after scaling
+  PASS              the proxy was neither restarted nor reloaded during the step (same master process, same pid file)
+  note              database connections: each replica may open up to its pool size; four replicas at the default pool exceed PostgreSQL's default limit under load (docs/DEPLOYMENT.md, section 12)
+
+=== results
+  1  Validate Compose configuration               Not run
+  2  Build the images                             Not run
+  3  Start the required services                  Passed (10 checks)
+  4  Apply database migrations                    Passed (5 checks)
+  5  Verify all health checks                     Not run
+  6  Verify reverse proxy routing                 Not run
+  7  Verify WebSocket forwarding                  Not run
+  8  Verify TLS configuration                     Not run
+  9  Verify private network isolation             Not run
+ 10  Verify production configuration validation   Not run
+ 11  Verify execution-worker isolation            Not run (never part of this script: run the worker self-test on the worker VM)
+ 12  Verify persistent storage                    Not run
+ 13  Verify service restart behaviour             Not run
+ 14  Verify database backup and restoration       Not run
+ 15  Verify operation from a second computer      Not run (a person does it; the checklist is in the 'second' step above)
+  -  extra: nginx -t on the three nginx files     Not run
+  -  extra: scale the API to 2, 4 and back to 1   Failed (1 of 13 checks)
+  -  extra: synthetic examination, sign-in, job    Not run
+
+evidence file: /home/securec/src/docs/evidence/deployment/validation-20261126T154752Z.txt

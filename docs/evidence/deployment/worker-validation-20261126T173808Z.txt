@@ -1,0 +1,411 @@
+SecureC Exam execution worker: container validation
+started (UTC): 20261126T173808Z
+project: securec-validate-worker    steps: host build refusals selftest environment suite reduced
+source tree (git write-tree, given by the caller): fb38f6bdf18970176b102aebb2605c63a2a992a8
+
+=== host: The worker host
+
+$ uname -a
+Linux securec-workerc 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+[exit status 0] operating system
+
+$ sh -c head\ -n\ 4\ /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+[exit status 0] distribution
+
+$ sh -c nproc\;\ free\ -m\ \|\ sed\ -n\ 2p
+4
+Mem:            3914         550        1285           1        2356        3363
+[exit status 0] processors and memory
+
+$ docker version --format client\ \{\{.Client.Version\}\}\ server\ \{\{.Server.Version\}\}
+client 29.10.1 server 29.10.1
+[exit status 0] Docker
+  note              Docker: client 29.10.1 server 29.10.1; Compose 5.8.0
+
+$ docker info --format cgroup\ v\{\{.CgroupVersion\}\}\,\ driver\ \{\{.CgroupDriver\}\}\,\ security\ options\ \{\{.SecurityOptions\}\}
+cgroup v2, driver systemd, security options [name=apparmor,profile=default name=seccomp,profile=builtin name=cgroupns]
+[exit status 0] cgroup driver and version
+
+$ sh scripts/deploy/prepare-worker-host.sh --check
+worker host: securec-workerc, kernel 6.8.0-147-generic
+  ok       kernel.core_pattern is not a pipe (core)
+  ok       apport.service is not enabled
+  ok       swap is off
+  ok       /etc/fstab has no swap
+  ok       fs.protected_hardlinks = 1
+  ok       fs.protected_symlinks = 1
+  ok       kernel.dmesg_restrict = 1
+  ok       cgroup v2 with the memory controller
+the host meets the worker container's requirements
+[exit status 0] the host requirements of the worker container
+  PASS              the host meets the worker container's requirements (core dumps, swap, hard links, cgroup v2)
+
+=== build: Build the worker image and its validation variant
+  note              the complete build output goes to docs/evidence/deployment/worker-validation-20261126T173808Z-build.txt
+  PASS              the deployed image builds (securec/worker:0.1.0)
+  PASS              the validation image builds (securec/worker-validation:0.1.0: the deployed image plus pytest and the worker's tests)
+
+$ docker image ls --no-trunc --format \{\{.Repository\}\}:\{\{.Tag\}\}\ \{\{.ID\}\}\ \{\{.Size\}\} securec/worker securec/worker-validation
+docker: 'docker image ls' requires at most 1 argument
+
+Usage:  docker image ls [OPTIONS] [REPOSITORY[:TAG]]
+
+Run 'docker image ls --help' for more information
+[exit status 1] image identifiers
+
+$ docker run --rm --entrypoint /usr/local/bin/isolate securec/worker:0.1.0 --version
+The process isolator 2.7
+(c) 2012--2026 Martin Mares and Bernard Blackham
+Built on 2026-11-26 from Git commit v2.7
+[exit status 0] isolate in the image
+  PASS              the image carries isolate 2.7, built from the pinned commit
+
+$ docker run --rm --entrypoint /opt/venv/bin/python securec/worker:0.1.0 -c import\ pytest
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'pytest'
+[exit status 1] the deployed image has no test runner
+  PASS              the deployed image carries no pytest and no tests
+
+=== refusals: The entry point refuses a container that is not shaped as deployed
+
+$ docker run --rm --privileged --cgroupns=private --tmpfs /tmp securec/worker:0.1.0 selftest
+worker-entrypoint: /var/local/lib/isolate is not a tmpfs mount. Start the container with a size-limited tmpfs there (--tmpfs /var/local/lib/isolate:size=1g,exec,mode=0755), as the Compose file does: on the container's disk a program could fill the host.
+[exit status 2] no tmpfs for the box directory
+  PASS              the entry point refuses: no tmpfs for the box directory
+
+$ docker run --rm --privileged --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec --tmpfs /tmp securec/worker:0.1.0 selftest
+worker-entrypoint: /var/local/lib/isolate must belong to root with mode 0755 (mount it with mode=0755); it is owner 0, mode 2755
+[exit status 2] a tmpfs that is not mode 0755
+  PASS              the entry point refuses: a tmpfs that is not mode 0755
+
+$ docker run --rm --privileged --cgroupns=host --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp securec/worker:0.1.0 selftest
+worker-entrypoint: this container does not have a private cgroup namespace at its root (start it with 'cgroup: private' / --cgroupns=private)
+[exit status 2] the host's cgroup namespace
+  PASS              the entry point refuses: the host's cgroup namespace
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp securec/worker:0.1.0 selftest
+worker-entrypoint: /sys/fs/cgroup is read-only; the container must be privileged
+[exit status 2] an unprivileged container (read-only cgroup tree)
+  PASS              the entry point refuses: an unprivileged container (read-only cgroup tree)
+
+$ as_deployed securec/worker:0.1.0 host-suite
+worker-entrypoint: this is not the validation image: build it with --target validation (see worker.Dockerfile)
+[exit status 2] the sandbox host suite is not in the deployed image
+  PASS              the deployed image refuses to run the host suite
+
+=== selftest: The sandbox self-test, through the Compose file (as deployed)
+
+$ docker compose -p securec-validate-worker --env-file /tmp/securec-validate-worker.kFPlIn/placeholder.env -f infrastructure/deployment/docker-compose.worker.yml run --rm --no-deps -T worker selftest
+ Network securec-validate-worker_default Creating 
+ Network securec-validate-worker_default Created 
+ Container securec-validate-worker-worker-run-af24f93db8e8 Creating 
+ Container securec-validate-worker-worker-run-af24f93db8e8 Created 
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+[PASS] functional hello: ok
+[PASS] functional stdin_scanf_fgets_getchar: ok
+[PASS] functional math_library: ok
+[PASS] functional nonzero_exit: ok
+[PASS] functional segmentation_fault: ok
+[PASS] functional division_by_zero: ok
+[PASS] functional compile_error: ok
+[PASS] functional compile_warning: ok
+[PASS] functional infinite_loop: ok
+[PASS] functional output_flood: ok
+[PASS] isolation  sleep_past_wall_limit: ok
+[PASS] isolation  memory_exhaustion: ok
+[PASS] isolation  fork_bomb: ok
+[PASS] isolation  network_access: ok
+[PASS] isolation  host_file_access: ok
+[PASS] isolation  environment_and_identity: ok
+[PASS] isolation  other_processes_invisible: ok
+[PASS] isolation  compile_time_host_include: ok
+[PASS] isolation  compile_bomb: ok
+19/19 probes passed
+[exit status 0] docker compose run --rm worker selftest
+  PASS              every probe passed (19/19) with the isolate sandbox
+  PASS              the isolation probes ran and passed: 9 of them
+
+=== environment: isolate-check-environment inside the container (read-only)
+
+$ as_deployed securec/worker:0.1.0 check-environment
+Using cgroup root: /sys/fs/cgroup/isolate
+Checking for cgroup support for cpuset.cpus ... PASS
+Checking for cgroup support for cpuset.mems ... PASS
+Checking for cgroup support for cpu.stat ... PASS
+Checking for cgroup support for cgroup.procs ... PASS
+Checking for cgroup support for memory.events ... PASS
+Checking for cgroup support for memory.max ... PASS
+Checking for swap ... PASS
+Checking for simultaneous multithreading ... PASS
+Checking for CPU frequency scaling ... SKIPPED (not detected)
+Checking for Intel frequency boost ... SKIPPED (not detected)
+Checking for general frequency boost ... SKIPPED (not detected)
+Checking for kernel address space randomisation ... FAIL
+WARNING: address space randomisation is enabled.
+echo 0 > /proc/sys/kernel/randomize_va_space
+Checking for transparent hugepage support ... FAIL
+WARNING: transparent hugepages are enabled.
+echo never > /sys/kernel/mm/transparent_hugepage/enabled
+echo never > /sys/kernel/mm/transparent_hugepage/defrag
+WARNING: transparent hugepage defrag is enabled.
+WARNING: khugepaged defrag is enabled.
+echo 0 > /sys/kernel/mm/transparent_hugepage/khugepaged/defrag
+Checking for core file pattern ... PASS
+Checking for hard link protection ... PASS
+Checking for asymmetric cores ... PASS
+[exit status 1] isolate-check-environment
+  PASS              isolate's check: cgroup support for memory.max
+  PASS              isolate's check: swap
+  PASS              isolate's check: core file pattern
+  PASS              isolate's check: hard link protection
+  note              isolate reports that address space randomisation is ON. That check is about repeatable timings in contests; it is a protection and is deliberately left on here.
+  note              isolate reports transparent huge pages enabled: also a matter of repeatable timings, not of isolation; left as the host has it.
+
+=== suite: The sandbox host suite inside the validation image, shaped as deployed
+
+$ as_deployed securec/worker-validation:0.1.0 host-suite -rs -q
+...............................................                          [100%]
+[exit status 0] pytest tests/test_isolate_host.py (SECUREC_REQUIRE_ISOLATE_HOST=1)
+  note              pytest: no summary line
+  FAIL              the host suite did not pass in the container (exit status 0; no summary)
+
+=== reduced: Experiment: the self-test with less than 'privileged' (nothing here is deployed)
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_CHROOT --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --cap-add KILL --cap-add SYS_RESOURCE --security-opt writable-cgroups=true --security-opt apparmor=unconfined securec/worker:0.1.0 selftest
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+[FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional stdin_scanf_fgets_getchar: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional math_library: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional nonzero_exit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional segmentation_fault: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional division_by_zero: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional compile_error: expected a compile error, got UNAVAILABLE
+[FAIL] functional compile_warning: expected a warning, got UNAVAILABLE with 0 warnings
+[FAIL] functional infinite_loop: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional output_flood: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  sleep_past_wall_limit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  memory_exhaustion: memory was not limited: UNAVAILABLE
+[FAIL] isolation  fork_bomb: process creation was not limited: UNAVAILABLE
+[FAIL] isolation  network_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  host_file_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  environment_and_identity: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  other_processes_invisible: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  compile_time_host_include: the compiler did not get as far as refusing the file: UNAVAILABLE 'The sandbox reported an internal error.'
+[FAIL] isolation  compile_bomb: the compiler stopped, but not because of a limit: UNAVAILABLE 'The sandbox reported an internal error.'
+0/19 probes passed
+[exit status 1] self-test with nine capabilities, writable cgroups, AppArmor off; seccomp and masked paths at their defaults
+  note              did not    nine capabilities, writable cgroups, AppArmor off; seccomp and masked paths at their defaults: [FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_CHROOT --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --cap-add KILL --cap-add SYS_RESOURCE --security-opt writable-cgroups=true --security-opt apparmor=unconfined --security-opt seccomp=unconfined securec/worker:0.1.0 selftest
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+[FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional stdin_scanf_fgets_getchar: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional math_library: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional nonzero_exit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional segmentation_fault: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional division_by_zero: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional compile_error: expected a compile error, got UNAVAILABLE
+[FAIL] functional compile_warning: expected a warning, got UNAVAILABLE with 0 warnings
+[FAIL] functional infinite_loop: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional output_flood: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  sleep_past_wall_limit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  memory_exhaustion: memory was not limited: UNAVAILABLE
+[FAIL] isolation  fork_bomb: process creation was not limited: UNAVAILABLE
+[FAIL] isolation  network_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  host_file_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  environment_and_identity: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  other_processes_invisible: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  compile_time_host_include: the compiler did not get as far as refusing the file: UNAVAILABLE 'The sandbox reported an internal error.'
+[FAIL] isolation  compile_bomb: the compiler stopped, but not because of a limit: UNAVAILABLE 'The sandbox reported an internal error.'
+0/19 probes passed
+[exit status 1] self-test with the same with seccomp off
+  note              did not    the same with seccomp off: [FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_CHROOT --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --cap-add KILL --cap-add SYS_RESOURCE --security-opt writable-cgroups=true --security-opt apparmor=unconfined --security-opt seccomp=unconfined --security-opt systempaths=unconfined securec/worker:0.1.0 selftest
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+[FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional stdin_scanf_fgets_getchar: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional math_library: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional nonzero_exit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional segmentation_fault: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional division_by_zero: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional compile_error: expected a compile error, got UNAVAILABLE
+[FAIL] functional compile_warning: expected a warning, got UNAVAILABLE with 0 warnings
+[FAIL] functional infinite_loop: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional output_flood: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  sleep_past_wall_limit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  memory_exhaustion: memory was not limited: UNAVAILABLE
+[FAIL] isolation  fork_bomb: process creation was not limited: UNAVAILABLE
+[FAIL] isolation  network_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  host_file_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  environment_and_identity: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  other_processes_invisible: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  compile_time_host_include: the compiler did not get as far as refusing the file: UNAVAILABLE 'The sandbox reported an internal error.'
+[FAIL] isolation  compile_bomb: the compiler stopped, but not because of a limit: UNAVAILABLE 'The sandbox reported an internal error.'
+0/19 probes passed
+[exit status 1] self-test with the same with seccomp off and system paths unmasked
+  note              did not    the same with seccomp off and system paths unmasked: [FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp --cap-add SYS_ADMIN --cap-add SYS_RESOURCE --security-opt writable-cgroups=true --security-opt apparmor=unconfined securec/worker:0.1.0 selftest
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+isolate failed during compile in box 0 (exit status 2): SIOCSIFFLAGS on 'lo' failed: Operation not permitted
+[FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional stdin_scanf_fgets_getchar: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional math_library: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional nonzero_exit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional segmentation_fault: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional division_by_zero: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional compile_error: expected a compile error, got UNAVAILABLE
+[FAIL] functional compile_warning: expected a warning, got UNAVAILABLE with 0 warnings
+[FAIL] functional infinite_loop: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional output_flood: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  sleep_past_wall_limit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  memory_exhaustion: memory was not limited: UNAVAILABLE
+[FAIL] isolation  fork_bomb: process creation was not limited: UNAVAILABLE
+[FAIL] isolation  network_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  host_file_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  environment_and_identity: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  other_processes_invisible: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  compile_time_host_include: the compiler did not get as far as refusing the file: UNAVAILABLE 'The sandbox reported an internal error.'
+[FAIL] isolation  compile_bomb: the compiler stopped, but not because of a limit: UNAVAILABLE 'The sandbox reported an internal error.'
+0/19 probes passed
+[exit status 1] self-test with Docker's default capabilities plus SYS_ADMIN and SYS_RESOURCE, writable cgroups, AppArmor off
+  note              did not    Docker's default capabilities plus SYS_ADMIN and SYS_RESOURCE, writable cgroups, AppArmor off: [FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+
+$ docker run --rm --cgroupns=private --tmpfs /var/local/lib/isolate:size=1g\,exec\,mode=0755 --tmpfs /tmp --cap-drop ALL --cap-add SYS_ADMIN --cap-add SYS_CHROOT --cap-add SETUID --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --cap-add KILL --cap-add SYS_RESOURCE --security-opt writable-cgroups=true securec/worker:0.1.0 selftest
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+isolate failed during compile in box 0 (exit status 2): Cannot privatize mounts: Permission denied
+[FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional stdin_scanf_fgets_getchar: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional math_library: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional nonzero_exit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional segmentation_fault: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional division_by_zero: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional compile_error: expected a compile error, got UNAVAILABLE
+[FAIL] functional compile_warning: expected a warning, got UNAVAILABLE with 0 warnings
+[FAIL] functional infinite_loop: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] functional output_flood: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  sleep_past_wall_limit: did not compile: UNAVAILABLE The sandbox reported an internal error.
+[FAIL] isolation  memory_exhaustion: memory was not limited: UNAVAILABLE
+[FAIL] isolation  fork_bomb: process creation was not limited: UNAVAILABLE
+[FAIL] isolation  network_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  host_file_access: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  environment_and_identity: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  other_processes_invisible: did not compile: The sandbox reported an internal error.
+[FAIL] isolation  compile_time_host_include: the compiler did not get as far as refusing the file: UNAVAILABLE 'The sandbox reported an internal error.'
+[FAIL] isolation  compile_bomb: the compiler stopped, but not because of a limit: UNAVAILABLE 'The sandbox reported an internal error.'
+0/19 probes passed
+[exit status 1] self-test with nine capabilities and writable cgroups with AppArmor at its default
+  note              did not    nine capabilities and writable cgroups with AppArmor at its default: [FAIL] functional hello: did not compile: UNAVAILABLE The sandbox reported an internal error.
+  UNABLE_TO_VERIFY  no variant with less than 'privileged' passed the self-test on this host
+  note              this is one self-test run per variant on one kernel. It is not the host suite, and it is not what the Compose file deploys.
+
+=== results
+  the worker host                               Passed (1 checks)
+  build                                         Passed (4 checks)
+  refusals of a wrongly shaped container        Passed (5 checks)
+  self-test as deployed                         Passed (2 checks)
+  isolate's own environment check               Passed (4 checks)
+  sandbox host suite in the container           Failed (1 of 1 checks)
+  experiment: less than 'privileged'            Blocked by external requirements (1 check(s) UNABLE_TO_VERIFY, 0 passed)
+  connected to a server                         Not run
+
+evidence file: /home/securec/src/docs/evidence/deployment/worker-validation-20261126T173808Z.txt

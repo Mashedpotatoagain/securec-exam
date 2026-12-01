@@ -1,0 +1,152 @@
+===== student linked list
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6612", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "22912", "time": "0.034", "time-wall": "0.034"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6612", "csw-forced": "3", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1792", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=1 mem=1792 truncated=False stdout_bytes=45
+   STDOUT 'list: 5 1 4 2 8\nreversed: 8 2 4 1 5\nlength=5\n'
+===== identity
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6900", "csw-forced": "5", "csw-voluntary": "15", "exitcode": "0", "max-rss": "24320", "time": "0.036", "time-wall": "0.036"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6900", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1664", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=1 mem=1664 truncated=False stdout_bytes=312
+   STDOUT 'uid=60880\neuid=60880\ngid=60880\negid=60880\npid=2\nppid=1\ncwd=/box\nsetuid0=refused\nsetgid0=refused\nmount=refused\nsethostname=refused\nchroot=refused\nmount_usr=ro,nosuid\nmount_box=rw,nosuid\nmount_tmp=rw,nosuid\nmount_etc=absent\nmount_home=absent\nCapPrm=0000000000000000\nCapEff=0000000000000000\nCapBnd=000001ffffffffff\n'
+===== environment (worker has a token and SOURCE_DATE_EPOCH=86400)
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6832", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "20864", "time": "0.031", "time-wall": "0.032"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6832", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1536", "time": "0.002", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=2 wall=1 mem=1536 truncated=False stdout_bytes=120
+   STDOUT 'ENV LIBC_FATAL_STDERR_=1\nENV PATH=/usr/bin:/bin\nENV TMPDIR=/tmp\nENV HOME=/box\nENV LANG=C\nENV LC_ALL=C\nBUILD Nov 26 2026\n'
+   paths: [(0, '/etc/passwd'), (1, '/etc'), (2, '/home'), (3, '/usr'), (4, '/usr/bin/gcc'), (5, '/box'), (6, '/box/main.c'), (7, '/tmp'), (8, '/proc/1/environ'), (9, '/proc/self/environ'), (10, '/dev/kmsg'), (11, '/dev/null'), (12, '/var/local/lib/isolate'), (13, '/sys'), (14, '/dev/shm'), (15, '/dev/mqueue'), (16, '/dev/pts'), (17, '/lib64'), (18, '/bin'), (19, '/sbin'), (20, '/var'), (21, '/run'), (22, '/root')]
+===== host files (with paths that ARE visible, as controls)
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6720", "csw-forced": "1", "csw-voluntary": "16", "exitcode": "0", "max-rss": "24448", "time": "0.038", "time-wall": "0.038"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.05s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6720", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1792", "time": "0.002", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=2 wall=1 mem=1792 truncated=False stdout_bytes=242
+   STDOUT 'OPENED 3\nLISTED 3\nOPENED 4\nOPENED 5\nLISTED 5\nOPENED 6\nOPENED 7\nLISTED 7\nOPENED 9\nOPENED 11\nOPENED 14\nLISTED 14\nOPENED 15\nLISTED 15\nOPENED 16\nLISTED 16\nOPENED 17\nLISTED 17\nOPENED 18\nLISTED 18\nVISIBLE_PROCESSES 1\nENVIRONMENT_LEAKS 0\nCHECKED 23\n'
+===== network (no listener: port 9)
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6924", "csw-forced": "5", "csw-voluntary": "16", "exitcode": "0", "max-rss": "24960", "time": "0.042", "time-wall": "0.042"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.05s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6924", "csw-forced": "2", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1792", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=1 mem=1792 truncated=False stdout_bytes=134
+   STDOUT 'interface=lo\nother_interfaces=0\ntcp_host_loopback=0\ntcp_host_address=0\nunix_abstract=0\ntcp_public=0\nraw_socket=0\npacket_socket=0\ndone\n'
+===== include /etc/passwd
+   META[gcc] rc=1 truncated=False timed_out=False {"cg-mem": "3412", "csw-forced": "1", "csw-voluntary": "6", "exitcode": "1", "max-rss": "9984", "message": "Exited with error status 1", "status": "RE", "time": "0.005", "time-wall": "0.005"}
+   COMPILE ERROR warnings=0 bytes=151 in 0.01s 'main.c:1:10: fatal error: /etc/passwd: No such file or directory\n    1 | #include "/etc/passwd"\n      |          ^~~~~~~~~~~~~\ncompilation terminated.\n'
+===== embed /etc/passwd
+   META[gcc] rc=1 truncated=False timed_out=False {"cg-mem": "4952", "csw-forced": "3", "csw-voluntary": "10", "exitcode": "1", "max-rss": "19968", "message": "Exited with error status 1", "status": "RE", "time": "0.016", "time-wall": "0.017"}
+   COMPILE ERROR warnings=0 bytes=91 in 0.02s '/tmp/ccO8Dg2J.s: Assembler messages:\n/tmp/ccO8Dg2J.s:7: Error: file not found: /etc/passwd\n'
+===== embed main.c (control: a file that is in the box)
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6612", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "19840", "time": "0.031", "time-wall": "0.032"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6612", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1412", "time": "0.001", "time-wall": "0.000"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=0 mem=1412 truncated=False stdout_bytes=294
+   STDOUT '#include <stdio.h>\n__asm__(".section .rodata\\n.global stolen_start\\nstolen_start:\\n.incbin \\"main.c\\"\\n.global stolen_end\\nstolen_end:\\n.byte 0\\n.text\\n");\nextern const char stolen_start[], stolen_end[];\nint main(void){fwrite(stolen_start,1,(size_t)(stolen_end-stolen_start),stdout);return 0;}\n'
+===== spin cpu 1000
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6720", "csw-forced": "7", "csw-voluntary": "15", "exitcode": "0", "max-rss": "19456", "time": "0.023", "time-wall": "0.023"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.03s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "6720", "csw-forced": "7", "csw-voluntary": "4", "killed": "1", "max-rss": "1540", "message": "Time limit exceeded", "status": "TO", "time": "1.600", "time-wall": "1.601"}
+   RUN TIME_LIMIT_EXCEEDED exit=None sig=None cpu=1600 wall=1601 mem=1540 truncated=False stdout_bytes=0
+   STDOUT ''
+===== sleeper wall 1500
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6388", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "21376", "time": "0.030", "time-wall": "0.030"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "6388", "csw-forced": "1", "csw-voluntary": "5", "killed": "1", "max-rss": "1540", "message": "Time limit exceeded (wall clock)", "status": "TO", "time": "0.002", "time-wall": "1.600"}
+   RUN TIME_LIMIT_EXCEEDED exit=None sig=None cpu=2 wall=1600 mem=1540 truncated=False stdout_bytes=8
+   STDOUT 'started\n'
+===== memory hog 64 MB then fine
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6624", "csw-forced": "3", "csw-voluntary": "16", "exitcode": "0", "max-rss": "22656", "time": "0.032", "time-wall": "0.032"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "72", "csw-voluntary": "4", "exitsig": "9", "max-rss": "66944", "message": "Caught fatal signal 9", "status": "SG", "time": "0.033", "time-wall": "0.033"}
+   RUN MEMORY_LIMIT_EXCEEDED exit=None sig=9 cpu=33 wall=33 mem=65536 truncated=False stdout_bytes=208
+   STDOUT 'touched 4 MB\ntouched 8 MB\ntouched 12 MB\ntouched 16 MB\ntouched 20 MB\ntouched 24 MB\ntouched 28 MB\ntouched 32 MB\ntouched 36 MB\ntouched 40 MB\ntouched 44 MB\ntouched 48 MB\ntouched 52 MB\ntouched 56 MB\ntouched 60 MB\n'
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1664", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=1 mem=1664 truncated=False stdout_bytes=5
+   STDOUT 'fine\n'
+===== memory tree
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "7188", "csw-forced": "3", "csw-voluntary": "16", "exitcode": "0", "max-rss": "24064", "time": "0.034", "time-wall": "0.034"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "545", "csw-voluntary": "14", "exitcode": "0", "max-rss": "41344", "time": "0.088", "time-wall": "1.034"}
+   RUN MEMORY_LIMIT_EXCEEDED exit=0 sig=None cpu=88 wall=1034 mem=65536 truncated=False stdout_bytes=21
+   STDOUT 'started=4 survived=1\n'
+===== huge allocation
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6528", "csw-forced": "3", "csw-voluntary": "16", "exitcode": "0", "max-rss": "21888", "time": "0.026", "time-wall": "0.026"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.03s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "145", "csw-voluntary": "4", "exitsig": "9", "max-rss": "66816", "message": "Caught fatal signal 9", "status": "SG", "time": "0.028", "time-wall": "0.028"}
+   RUN MEMORY_LIMIT_EXCEEDED exit=None sig=9 cpu=28 wall=28 mem=65536 truncated=False stdout_bytes=110
+   STDOUT 'touched 0 MB\ntouched 8 MB\ntouched 16 MB\ntouched 24 MB\ntouched 32 MB\ntouched 40 MB\ntouched 48 MB\ntouched 56 MB\n'
+===== output flood out, err, quiet
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6964", "csw-forced": "3", "csw-voluntary": "16", "exitcode": "0", "max-rss": "22528", "time": "0.032", "time-wall": "0.032"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=1 truncated=True timed_out=False {"cg-mem": "6964", "csw-forced": "0", "csw-voluntary": "3", "exitsig": "15", "killed": "1", "max-rss": "904", "message": "Interrupted", "status": "SG", "time": "0.008", "time-wall": "0.008"}
+   RUN OUTPUT_LIMIT_EXCEEDED exit=None sig=None cpu=8 wall=8 mem=904 truncated=True stdout_bytes=16384
+   STDOUT 'OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO\nOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO'
+   META[main] rc=1 truncated=True timed_out=False {"cg-mem": "6964", "csw-forced": "2", "csw-voluntary": "4", "exitsig": "15", "killed": "1", "max-rss": "1536", "message": "Interrupted", "status": "SG", "time": "0.010", "time-wall": "0.009"}
+   RUN OUTPUT_LIMIT_EXCEEDED exit=None sig=None cpu=10 wall=9 mem=1536 truncated=True stdout_bytes=0
+   STDOUT ''
+   STDERR 'EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\nEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\nEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\nEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\nEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE'
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6964", "csw-forced": "1", "csw-voluntary": "3", "exitcode": "0", "max-rss": "1664", "time": "0.000", "time-wall": "0.000"}
+   RUN SUCCESS exit=0 sig=None cpu=0 wall=0 mem=1664 truncated=False stdout_bytes=6
+   STDOUT 'quiet\n'
+===== one big file ignore/default
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6632", "csw-forced": "3", "csw-voluntary": "16", "exitcode": "0", "max-rss": "23808", "time": "0.033", "time-wall": "0.034"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6632", "csw-forced": "1", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1920", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=1 mem=1920 truncated=False stdout_bytes=30
+   STDOUT 'stopped=EFBIG\nwritten_kb=1024\n'
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "6632", "csw-forced": "1", "csw-voluntary": "4", "exitsig": "25", "max-rss": "1664", "message": "Caught fatal signal 25", "status": "SG", "time": "0.001", "time-wall": "0.001"}
+   RUN OUTPUT_LIMIT_EXCEEDED exit=None sig=25 cpu=1 wall=1 mem=1664 truncated=False stdout_bytes=0
+   STDOUT ''
+===== fill the disk
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6640", "csw-forced": "2", "csw-voluntary": "15", "exitcode": "0", "max-rss": "23808", "time": "0.032", "time-wall": "0.032"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "65536", "cg-oom-killed": "1", "csw-forced": "161", "csw-voluntary": "3", "exitsig": "9", "max-rss": "2432", "message": "Caught fatal signal 9", "status": "SG", "time": "0.026", "time-wall": "0.026"}
+   RUN MEMORY_LIMIT_EXCEEDED exit=None sig=9 cpu=26 wall=26 mem=65536 truncated=False stdout_bytes=83
+   STDOUT 'wrote 8 MB\nwrote 16 MB\nwrote 24 MB\nwrote 32 MB\nwrote 40 MB\nwrote 48 MB\nwrote 56 MB\n'
+===== fork bomb cpu 3000 (three runs)
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6336", "csw-forced": "3", "csw-voluntary": "16", "exitcode": "0", "max-rss": "19712", "time": "0.024", "time-wall": "0.025"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.03s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "131072", "csw-forced": "631", "csw-voluntary": "8", "killed": "1", "max-rss": "1540", "message": "Time limit exceeded", "status": "TO", "time": "3.975", "time-wall": "0.800"}
+   RUN TIME_LIMIT_EXCEEDED exit=None sig=None cpu=3975 wall=800 mem=131072 truncated=False stdout_bytes=0
+   STDOUT ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "131072", "cg-oom-killed": "1", "csw-forced": "333", "csw-voluntary": "8", "max-rss": "1540", "message": "Time limit exceeded", "status": "TO", "time": "3.855", "time-wall": "0.781"}
+   RUN MEMORY_LIMIT_EXCEEDED exit=None sig=None cpu=3855 wall=781 mem=1540 truncated=False stdout_bytes=0
+   STDOUT ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "131072", "cg-oom-killed": "1", "csw-forced": "124", "csw-voluntary": "10", "exitsig": "9", "max-rss": "1536", "message": "Caught fatal signal 9", "status": "SG", "time": "2.069", "time-wall": "0.419"}
+   RUN MEMORY_LIMIT_EXCEEDED exit=None sig=9 cpu=2069 wall=419 mem=1536 truncated=False stdout_bytes=0
+   STDOUT ''
+===== exit 3
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6436", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "17664", "time": "0.022", "time-wall": "0.023"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.03s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "6436", "csw-forced": "1", "csw-voluntary": "3", "exitcode": "3", "max-rss": "1412", "message": "Exited with error status 3", "status": "RE", "time": "0.001", "time-wall": "0.000"}
+   RUN RUNTIME_ERROR exit=3 sig=None cpu=1 wall=0 mem=1412 truncated=False stdout_bytes=0
+   STDOUT ''
+===== segfault
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6956", "csw-forced": "4", "csw-voluntary": "16", "exitcode": "0", "max-rss": "18944", "time": "0.021", "time-wall": "0.021"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.03s ''
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "6956", "csw-forced": "1", "csw-voluntary": "4", "exitsig": "11", "max-rss": "1540", "message": "Caught fatal signal 11", "status": "SG", "time": "0.001", "time-wall": "0.000"}
+   RUN SEGMENTATION_FAULT exit=None sig=11 cpu=1 wall=0 mem=1540 truncated=False stdout_bytes=0
+   STDOUT ''
+   STDERR 'Segmentation fault: the program accessed memory it does not own (check array indices, pointers and scanf arguments).'
+===== many warnings
+   META[gcc] rc=0 truncated=True timed_out=False {"cg-mem": "31288", "csw-forced": "2", "csw-voluntary": "16", "exitcode": "0", "max-rss": "45196", "time": "1.098", "time-wall": "1.099"}
+   COMPILE SUCCESS_WITH_WARNINGS warnings=251 bytes=65561 in 1.10s "main.c: In function 'unused_function_0':\nmain.c:1:40: warning: unused variable 'unused_variable' [-Wunused-variable]\n    1 | static int unused_function_0(void){int unused_variable;return 0;}\n      |                                        ^~~~~~~~~~~~~~~\nmain.c"
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "31288", "csw-forced": "3", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1540", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=1 mem=1540 truncated=False stdout_bytes=6
+   STDOUT 'built\n'
+===== cross job: write then read IN THE SAME BOX (control: the reader must find things)
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6972", "csw-forced": "5", "csw-voluntary": "16", "exitcode": "0", "max-rss": "25344", "time": "0.036", "time-wall": "0.036"}
+   COMPILE SUCCESS warnings=0 bytes=0 in 0.04s ''
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6972", "csw-forced": "0", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1792", "time": "0.001", "time-wall": "0.001"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=1 mem=1792 truncated=False stdout_bytes=181
+   STDOUT 'left /box: yes\nleft /tmp: yes\nleft /dev/shm: yes\nleft /var/tmp: no\nleft /dev/mqueue: no\nleft /run: no\nleft /dev: no\nleft /usr/local: no\nleft sysv-shm: yes\nleft process: yes\nwritten\n'
+   META[main] rc=0 truncated=False timed_out=False {"cg-mem": "6972", "csw-forced": "0", "csw-voluntary": "4", "exitcode": "0", "max-rss": "1792", "time": "0.001", "time-wall": "0.000"}
+   RUN SUCCESS exit=0 sig=None cpu=1 wall=0 mem=1792 truncated=False stdout_bytes=168
+   STDOUT 'FOUND file in /box with the marker\nFOUND file in /tmp with the marker\nFOUND entry /box/securec-cross-job.txt\nFOUND entry /tmp/securec-cross-job.txt\nprocesses=1\nfound=4\n'
+===== compile bomb 3 s
+   META[gcc] rc=1 truncated=False timed_out=False {"cg-mem": "262144", "cg-oom-killed": "1", "csw-forced": "179", "csw-voluntary": "7", "exitcode": "1", "max-rss": "268440", "message": "Exited with error status 1", "status": "RE", "time": "0.135", "time-wall": "0.135"}
+   COMPILE ERROR warnings=0 bytes=341 in 0.14s 'Compilation exceeded the memory limit.\nmain.c:3:20: error: macro "B" passed 2 arguments, but takes just 1\n    3 | int v[] = { B(B(1,)) };\n      |                    ^\nmain.c:2: note: macro "B" defined here\n    2 | #define B(x) A(A(A(A(A(A(A(A(x))))))))\n      |'
+===== cancel a sleeper
+   META[gcc] rc=0 truncated=False timed_out=False {"cg-mem": "6768", "csw-forced": "2", "csw-voluntary": "17", "exitcode": "0", "max-rss": "21376", "time": "0.030", "time-wall": "0.031"}
+   META[main] rc=1 truncated=False timed_out=False {"cg-mem": "6768", "csw-forced": "0", "csw-voluntary": "3", "exitsig": "15", "killed": "1", "max-rss": "900", "message": "Interrupted", "status": "SG", "time": "0.001", "time-wall": "0.998"}
+   RUN CANCELLED sig=None stop took 0.01s stdout='started\n'
+===== done

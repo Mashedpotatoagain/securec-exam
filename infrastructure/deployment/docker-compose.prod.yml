@@ -166,7 +166,8 @@ services:
   # Worker-facing API on its own listener. It serves /internal/v1/worker/* and nothing else.
   internal:
     <<: *backend
-    command: ["uvicorn", "app.internal_main:app", "--host", "0.0.0.0", "--port", "8100", "--no-server-header"]
+    # --no-access-log: as in backend.Dockerfile; the application logs each request itself.
+    command: ["uvicorn", "app.internal_main:app", "--host", "0.0.0.0", "--port", "8100", "--no-server-header", "--no-access-log"]
     environment:
       <<: *backend-env
       SECUREC_RUN_SCHEDULER: "0"

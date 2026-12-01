@@ -7,10 +7,16 @@ because they cannot be provoked on SQLite.
 
 from __future__ import annotations
 
+import uuid
+from datetime import timedelta
+
 from sqlalchemy.exc import OperationalError
 
+from app.core.util import utcnow
+from app.db import session_factory
+from app.models import ExaminationSession
 from app.services import sessions as sessions_service
-from tests.helpers import World, sha
+from tests.helpers import World, sha, token_id
 
 
 def _ack(response) -> dict:
@@ -123,6 +129,48 @@ def test_a_preflight_pass_does_not_carry_over_to_another_launch_before_the_start
 
     assert world.preflight(student).json()["data"]["passed"]
     assert student.post(f"/sessions/{student.session_id}/enter-waiting-room").status_code == 200
+
+
+# ----- a suspended session comes back ---------------------------------------------
+
+
+def _suspend(world: World, student) -> None:
+    student.event("REMOTE_ACCESS_INDICATOR", "MEDIUM")
+    assert student.state() == "EXAM_SUSPENDED"
+
+
+def _events(world: World, student) -> list[str]:
+    detail = world.instructor.get(f"/sessions/{student.session_id}/detail").json()["data"]
+    return [event["category"] for event in detail["events"]]
+
+
+def test_a_suspended_session_that_moves_to_another_device_waits_for_recovery_approval(world: World) -> None:
+    """It used to be rebound to the new device without a trace, and "Resume" then resumed it there."""
+    student = world.active_student("CS001")
+    _suspend(world, student)
+    with session_factory()() as db:  # the first laptop has been silent for a while
+        row = db.get(ExaminationSession, uuid.UUID(student.session_id))
+        row.last_heartbeat_at = utcnow() - timedelta(minutes=5)
+        db.commit()
+    reissued = world.instructor.post(
+        f"/exams/{world.exam_id}/roster/credentials", {"user_ids": [student.id], "regenerate": True}
+    ).json()["data"][0]["credential"]
+    world.credentials["CS001"] = reissued
+    replacement = world.student("CS001")
+    joined = world.join(replacement).json()["data"]
+    assert joined["session_id"] == student.session_id and joined["state"] == "RECOVERY_PENDING"
+    assert "SESSION_RECOVERY_REQUESTED" in _events(world, replacement)
+
+
+def test_a_restart_while_suspended_is_recorded_and_changes_nothing_else(world: World) -> None:
+    student = world.active_student("CS001")
+    _suspend(world, student)
+    assert world.join(student).json()["data"]["state"] == "EXAM_SUSPENDED"  # the same launch asking again: no event
+    assert "APPLICATION_CRASHED" not in _events(world, student)
+
+    student.launch_id = token_id()  # the application was restarted
+    assert world.join(student).json()["data"]["state"] == "EXAM_SUSPENDED"
+    assert _events(world, student).count("APPLICATION_CRASHED") == 1
 
 
 # ----- event reports ---------------------------------------------------------------

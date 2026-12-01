@@ -1,0 +1,81 @@
+SecureC Exam: probe from outside the server
+started (UTC): 20261126T174753Z   from: dic-server (Linux 6.8.0-138-generic)
+server 127.0.0.1; https port 8443, http port 8080, worker listener port 9443 (expected open)
+certificate authority: given in CA_PEM
+
+=== the public listener
+
+$ curl https://exam.validation.test:8443/api/v1/health
+{"data":{"service":"securec-exam","status":"ok","version":"0.1.0","institution":"Deployment Validation","min_client_version":"0.1.0","server_time":"2026-11-26T17:47:53.303118Z"}}
+[exit status 0]
+  PASS              the API answers through the proxy, certificate verified
+
+$ curl https://exam.validation.test:8443/api/v1/health/ready --output /dev/null --write-out %\{http_code\}
+200
+[exit status 0]
+  PASS              readiness (HTTP 200)
+
+$ curl https://exam.validation.test:8443/ --output /dev/null --write-out %\{http_code\}
+200
+[exit status 0]
+  PASS              the portal (HTTP 200)
+
+$ curl https://exam.validation.test:8443/internal/v1/worker/claim --output /dev/null --write-out %\{http_code\}
+404
+[exit status 0]
+  PASS              the worker API is not served by the public listener (HTTP 404)
+
+$ curl https://exam.validation.test:8443/internal/health --output /dev/null --write-out %\{http_code\}
+404
+[exit status 0]
+  PASS              the internal health path is not served by the public listener (HTTP 404)
+
+$ curl https://exam.validation.test:8443/api/v1/docs --output /dev/null --write-out %\{http_code\}
+404
+[exit status 0]
+  PASS              the interactive API documentation is off (HTTP 404)
+
+$ curl --output /dev/null --write-out %\{http_code\}\ %\{redirect_url\} http://exam.validation.test:8080/some/path\?x=1
+301 https://exam.validation.test/some/path?x=1
+[exit status 0]
+  PASS              plain HTTP redirects to https on the standard port
+
+$ curl --dump-header - --output /dev/null https://exam.validation.test:8443/api/v1/health
+HTTP/2 200 
+server: nginx
+date: Thu, 26 Nov 2026 17:47:53 GMT
+content-type: application/json
+content-length: 178
+vary: Origin
+x-request-id: 74d74b20bce1770a
+x-frame-options: DENY
+cache-control: no-store
+content-security-policy: default-src 'none'; frame-ancestors 'none'
+strict-transport-security: max-age=31536000; includeSubDomains
+x-content-type-options: nosniff
+referrer-policy: no-referrer
+
+[exit status 0]
+  PASS              Strict-Transport-Security is sent exactly once
+
+=== the worker listener (expected: open)
+
+$ curl https://exam-internal.validation.test:9443/internal/health
+{"status":"ok"}
+[exit status 0]
+  PASS              the worker listener answers from the worker host, certificate verified
+
+$ curl https://exam-internal.validation.test:9443/api/v1/health --output /dev/null --write-out %\{http_code\}
+404
+[exit status 0]
+  PASS              the worker listener serves nothing but /internal/ (HTTP 404)
+
+$ curl --request POST --header Content-Type:\ application/json --data \{\"worker_id\":\"outside-probe\"\,\"sandbox\":\"outside-probe\"\,\"selftest_passed\":true\} https://exam-internal.validation.test:9443/internal/v1/worker/heartbeat --output /dev/null --write-out %\{http_code\}
+401
+[exit status 0]
+  PASS              the worker listener refuses a request without the worker token (HTTP 401)
+
+=== ports that must not answer
+  UNABLE_TO_VERIFY  no port list was given: on this path only the forwarded ports can be tried, so the others were not probed
+
+result: no check failed

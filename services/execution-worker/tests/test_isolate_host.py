@@ -1,12 +1,19 @@
 """Validation of the isolate sandbox on a real Linux worker host.
 
-STATUS: Implemented but untested. This suite has never been executed: the
-development machine has no Linux kernel, so every test below is skipped there
-with the reason printed. What was checked without Linux is narrower: every C
-program used here compiles for Linux with clang and the glibc headers, and the
-student-style programs give their expected output with the development runner
-(``test_host_programs.py``). Expect to correct a test, not only the sandbox,
-when this first runs.
+STATUS: first run on 2026-11-26 on one host: a KVM guest with Ubuntu 24.04.5,
+kernel 6.8, GCC 13.3 and isolate 2.7, set up by scripts/sandbox/setup-worker-host.sh.
+The results, the evidence and what they do and do not show are in
+``docs/SANDBOX_VALIDATION.md``. It has run on no other host, and never inside
+the worker container. On the Windows development machine every test below is
+skipped with the reason printed.
+
+This suite was written before isolate had ever run, from isolate's source. The
+first real runs corrected it in five places, each marked where it stands: a
+fork bomb may also end at its memory limit; the "compile bomb" is over in a
+fraction of a second, so tests that need a busy compiler use a large ordinary
+source; the bound on a run's memory figure was too loose to mean anything;
+several tests gained a control that shows their check can fail; and the test of
+a killed worker now also looks for the metadata directory that worker leaves.
 
 Run it on the worker host, as the unprivileged user that will run the worker,
 with ``scripts/sandbox/run-sandbox-validation.sh`` (see
@@ -281,27 +288,41 @@ def fresh_box_lines() -> set[str]:
 # ----- 5: the compile stage is inside the boundary ----------------------------------------
 
 
+# A legitimate source that keeps the compiler busy for a couple of seconds (1600 functions took 1.1 s on the
+# first real run). The compile bomb is no use for this: it runs out of memory within a fraction of a second.
+SLOW_TO_COMPILE = programs.many_warnings(3200)
+
+
 def test_05_compiler_is_seen_from_the_host_as_the_box_user_in_the_box_group(sandbox, box_root) -> None:
     slot = 0
-    limits = base.normalise_limits({"compile_timeout_ms": 4000, "compile_memory_kb": 256 * MB})
+    limits = base.normalise_limits(None)
     box = sandbox.open(slot)
     outcome: dict = {}
-    worker_thread = threading.Thread(target=lambda: outcome.update(compiled=box.compile(programs.COMPILE_BOMB, "c17", limits)))
-    started = time.monotonic()
+    worker_thread = threading.Thread(target=lambda: outcome.update(compiled=box.compile(SLOW_TO_COMPILE, "c17", limits)))
     worker_thread.start()
     try:
-        seen = wait_for(lambda: [p for p in processes_in_box(slot) if p["comm"].startswith("cc1")], timeout=4)
+        seen = wait_for(lambda: [p for p in processes_in_box(slot) if p["comm"].startswith("cc1")], timeout=8)
     finally:
         worker_thread.join(timeout=30)
-        elapsed = time.monotonic() - started
         box.close()
 
     assert seen, "no compiler process was seen in the box's control group while a slow compile was in progress"
     assert all(p["uid"] not in (0, os.getuid()) for p in seen), f"the compiler ran as root or as the worker's user: {seen}"
-    compiled = outcome["compiled"]
-    assert compiled.outcome in (base.COMPILE_TIMEOUT, base.COMPILE_ERROR), compiled.outcome  # stopped by time or by memory
-    assert elapsed < 4 + 2 + 5, f"the compile limits did not stop the compiler in time ({elapsed:.1f} s)"
+    assert outcome["compiled"].outcome == base.COMPILE_WARNINGS, outcome["compiled"].outcome  # the compile itself was an ordinary one
     assert nothing_left(slot, box_root) == []
+
+
+def test_05_compile_limits_stop_the_compiler(sandbox, box_root) -> None:
+    # Memory: a source whose preprocessing needs gigabytes. It must be the limit that stops the compiler.
+    started = time.monotonic()
+    compiled, run = run_once(sandbox, programs.COMPILE_BOMB, compile_timeout_ms=10000, compile_memory_kb=256 * MB)
+    assert compiled.outcome == base.COMPILE_ERROR and "memory limit" in compiled.diagnostics, (compiled.outcome, compiled.diagnostics[:200])
+    assert run is None and time.monotonic() - started < 10
+    # Time: a source that needs seconds, given a fraction of one.
+    compiled, run = run_once(sandbox, SLOW_TO_COMPILE, compile_timeout_ms=300)
+    assert compiled.outcome == base.COMPILE_TIMEOUT, (compiled.outcome, compiled.diagnostics[:200])
+    assert run is None
+    assert nothing_left(0, box_root) == []
 
 
 def test_05_compiler_cannot_read_files_of_the_host(sandbox, secrets) -> None:
@@ -320,8 +341,14 @@ def test_05_compiler_cannot_read_files_of_the_host(sandbox, secrets) -> None:
 
 
 def test_05_compiler_cannot_copy_a_host_file_into_the_program(sandbox, secrets) -> None:
+    # Control: the same source, naming a file that IS in the box, builds a program that prints that file.
+    # So when the host file below is refused, it is because it is not there, not because the trick is broken.
+    compiled, run = run_once(sandbox, programs.embed_host_file("main.c"))
+    assert compiled.ok and run.outcome == base.RUN_SUCCESS and ".incbin" in run.stdout, (compiled.diagnostics, run and run.stdout)
+
     compiled, run = run_once(sandbox, programs.embed_host_file(secrets.var_tmp_file))
     assert not compiled.ok, "the assembler read a host file into the program"
+    assert "file not found" in compiled.diagnostics, compiled.diagnostics[:200]
     assert secrets.marker not in compiled.diagnostics
     assert run is None
 
@@ -380,8 +407,9 @@ def test_06_student_program_gives_its_expected_output_in_the_sandbox(sandbox, pr
     assert compiled.ok, compiled.diagnostics
     assert (run.outcome, run.stdout, run.stderr, run.exit_code) == (base.RUN_SUCCESS, program.stdout, "", 0)
     assert run.cpu_time_ms is not None and run.wall_time_ms is not None
-    # The figure is this run's, not the peak the compiler left in the same control group.
-    assert run.memory_kb is not None and 0 < run.memory_kb < 16 * MB, run.memory_kb
+    # The figure is this run's, not the peak the compiler left in the same control group. On the first real
+    # run these programs reported 1.4 to 1.9 MB and the compiler's peak was 6.4 to 7.2 MB, so 4 MB tells them apart.
+    assert run.memory_kb is not None and 0 < run.memory_kb < 4 * MB, run.memory_kb
 
 
 # ----- 7: limits ----------------------------------------------------------------------------------
@@ -501,6 +529,14 @@ def test_07_output_limit_applies_to_both_streams_and_the_box_can_still_be_used(s
     assert (quiet["outcome"], quiet["stdout"]) == (base.RUN_SUCCESS, "quiet\n")
 
 
+# How a fork bomb may end. The process limit holds it to a handful of processes, which then spin until the
+# CPU-time limit: TIME_LIMIT_EXCEEDED. But every refused fork leaves kernel memory behind that is freed
+# late and is charged to the box, so the box can reach its memory limit first: MEMORY_LIMIT_EXCEEDED.
+# The first real run showed both (kernel log: about 125 MB of unreclaimable kernel memory in a box that
+# held four tiny processes). Either way the bomb was contained; this suite first expected only the former.
+FORK_BOMB_ENDINGS = (base.RUN_TLE, base.RUN_MLE, base.RUN_RUNTIME_ERROR)
+
+
 def test_07_process_limit_contains_a_fork_bomb(sandbox, box_root) -> None:
     slot = 0
     allowed = 8
@@ -521,7 +557,7 @@ def test_07_process_limit_contains_a_fork_bomb(sandbox, box_root) -> None:
         after = processes_in_box(slot)
     finally:
         box.close()
-    assert outcome["run"].outcome in (base.RUN_TLE, base.RUN_RUNTIME_ERROR), outcome["run"].outcome
+    assert outcome["run"].outcome in FORK_BOMB_ENDINGS, outcome["run"].outcome
     assert 1 <= peak <= allowed, f"{peak} processes were seen in a box limited to {allowed}"
     assert elapsed < 8 and after == [], (elapsed, after)
     assert nothing_left(slot, box_root) == []
@@ -602,8 +638,22 @@ def test_09_host_files_and_other_processes_are_out_of_reach(sandbox, secrets, bo
         "/proc/1/environ", f"/proc/{os.getpid()}/environ", "/proc/1/cmdline", "/proc/1/cwd", "/proc/1/root", "/proc/1/exe",
         "/proc/kcore", "/dev/mem", "/dev/kmsg", "/dev/sda", "/dev/vda", "/dev/nvme0n1", "/dev/dm-0",
     ]
-    compiled, run = run_once(sandbox, programs.HOST_FILES, secrets.marker + "\n" + "\n".join(paths) + "\n")
-    assert compiled.ok, compiled.diagnostics
+    # Controls: three things a program is meant to see. If the program did not report these, its silence
+    # about the paths above would mean nothing.
+    visible = {"/usr": {"opened", "listed"}, "/box/main.c": {"opened"}, "/dev/null": {"opened"}}
+    paths += list(visible)
+
+    limits = base.normalise_limits(None)
+    box = sandbox.open(0)
+    try:
+        compiled = box.compile(programs.HOST_FILES, "c17", limits)
+        assert compiled.ok, compiled.diagnostics
+        # Control for the search itself: a word that is in the program's own source must be found there.
+        control = box.run("ENVIRONMENT_LEAKS\n/box/main.c\n", limits)
+        run = box.run(secrets.marker + "\n" + "\n".join(paths) + "\n", limits)
+    finally:
+        box.close()
+    assert "MARKER 0" in control.stdout.splitlines(), f"the program cannot find a word in a file it can read: {control.stdout!r}"
     assert run.outcome == base.RUN_SUCCESS, (run.outcome, run.stderr)
     reached: dict[str, set[str]] = {}
     summary: dict[str, str] = {}
@@ -614,6 +664,8 @@ def test_09_host_files_and_other_processes_are_out_of_reach(sandbox, secrets, bo
         else:
             summary[word] = rest
     assert summary.get("CHECKED") == str(len(paths)), f"the program did not get through its list: {run.stdout[-300:]!r}"
+    for path, how in visible.items():
+        assert reached.pop(path, set()) == how, f"control failed: {path} should be {sorted(how)} from inside the box"
     assert reached == {}, f"a sandboxed program reached host paths: {reached}"
     assert summary["ENVIRONMENT_LEAKS"] == "0", "the worker's environment could be read through /proc"
     assert summary["VISIBLE_PROCESSES"].isdigit() and int(summary["VISIBLE_PROCESSES"]) <= 3, summary["VISIBLE_PROCESSES"]
@@ -635,7 +687,8 @@ def test_09_nothing_of_the_worker_lives_where_programs_can_read() -> None:
 
 def test_10_a_job_finds_nothing_that_an_earlier_job_left(sandbox, box_root) -> None:
     marker = "SECUREC_STUDENT_A_" + uuid.uuid4().hex
-    first = process_job(sandbox, 0, job(programs.CROSS_JOB, [f"write {marker}\n"], max_processes=8))
+    # The first job writes, and then, as a second run of the same job, looks.
+    first = process_job(sandbox, 0, job(programs.CROSS_JOB, [f"write {marker}\n", f"read {marker}\n"], max_processes=8))
     assert first["compile"]["outcome"] == base.COMPILE_SUCCESS, first["compile"]
     left = first["runs"][0]["stdout"]
     # Control: the first job really did leave things where it is allowed to write, and a process.
@@ -644,6 +697,11 @@ def test_10_a_job_finds_nothing_that_an_earlier_job_left(sandbox, box_root) -> N
     # And it could not write anywhere else.
     for place in ("/var/tmp", "/run", "/dev", "/usr/local"):
         assert f"left {place}: no" in left, left
+    # Control for the looking: within the SAME job the files in /box and /tmp are still there and are found.
+    # (That is intended: one job, one box. Shared memory and /dev/shm are fresh even between runs of one job.)
+    same_job = first["runs"][1]["stdout"]
+    assert "FOUND file in /box with the marker" in same_job and "FOUND file in /tmp with the marker" in same_job, same_job
+    assert "sysv-shm" not in same_job and "/dev/shm" not in same_job and "processes=1" in same_job, same_job
     assert nothing_left(0, box_root) == [], "the first job's box, control group or process is still there"
 
     # The second job runs once in the same box (same box user as the first job) and once in another.
@@ -667,6 +725,9 @@ def test_11_nothing_of_the_workers_environment_reaches_the_program_or_the_compil
     # GCC takes __DATE__ from this variable when it is set. If the compiler saw the worker's environment,
     # the program would report that it was built in 1970.
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "86400")
+    # Control: outside the sandbox, with this environment, this very GCC does say 1970.
+    outside = subprocess.run([GCC_PATH, "-E", "-P", "-x", "c", "-"], input="__DATE__\n", capture_output=True, text=True, timeout=30, check=False)
+    assert "1970" in outside.stdout, f"control failed: this GCC does not take __DATE__ from SOURCE_DATE_EPOCH: {outside.stdout!r} {outside.stderr!r}"
 
     compiled, run = run_once(sandbox, programs.ENVIRONMENT)
     assert compiled.ok, compiled.diagnostics
@@ -715,15 +776,20 @@ def test_12_cancelling_stops_a_running_program_and_all_its_children(sandbox, box
 
 def test_12_cancelling_during_compilation_stops_the_compiler(sandbox, box_root) -> None:
     slot = 3
+    slow = job(SLOW_TO_COMPILE, [""], kind="COMPILE", max_source_bytes=256 * 1024)
+    # Control: left alone, this compile runs to its end and takes well over the half second after which the
+    # cancellation below arrives. So a "cancelled" result below is the cancellation's doing.
     started = time.monotonic()
-    # The request is there from the first poll, half a second in; the compile would otherwise run for 20 s.
-    # (If this reports "memory limit" instead, the compiler ran out of memory before the cancel landed: run it again.)
-    result = process_job(sandbox, slot, job(programs.COMPILE_BOMB, [""], kind="COMPILE", compile_timeout_ms=20000,
-                                            compile_memory_kb=1024 * MB), lambda: True)
+    alone = process_job(sandbox, slot, slow)
+    undisturbed = time.monotonic() - started
+    assert alone["compile"]["outcome"] == base.COMPILE_WARNINGS and undisturbed > 1.0, (alone["compile"]["outcome"], undisturbed)
+
+    started = time.monotonic()
+    result = process_job(sandbox, slot, slow, lambda: True)  # the request is there from the first poll, half a second in
     elapsed = time.monotonic() - started
     assert result["compile"]["outcome"] == base.COMPILE_UNAVAILABLE and "cancelled" in result["compile"]["diagnostics"].lower(), result["compile"]
     assert result.get("cancelled") is True and result["runs"] == []
-    assert elapsed < 10, f"the compiler was not stopped promptly ({elapsed:.1f} s)"
+    assert elapsed < undisturbed, f"the cancelled compile took {elapsed:.1f} s, the undisturbed one {undisturbed:.1f} s"
     assert nothing_left(slot, box_root) == []
 
 
@@ -769,9 +835,12 @@ def test_13_a_killed_worker_leaves_a_box_that_the_next_start_resets(sandbox, con
         for stream in (doomed.stdout, doomed.stderr):
             stream.close()
 
-    # What a killed worker leaves: isolate and the program keep running, and the box with the job's files remains.
+    # What a killed worker leaves: isolate and the program keep running, the box with the job's files remains,
+    # and so does the directory in which the worker kept isolate's metadata file for that box.
     assert isolate_processes(slot) and processes_in_box(slot), "nothing was left running; this test would show nothing"
     assert (box_root / str(box_id(slot))).exists()
+    left_metadata = os.path.join(tempfile.gettempdir(), f"securec-meta-{box_id(slot)}-*")
+    assert glob.glob(left_metadata), "the killed worker's metadata directory was expected in the temporary directory"
 
     # What the next worker does first (Worker.serve calls this before its self-test). It waits for the run that
     # is still in progress, which isolate ends at that run's own limit with no worker to tell it to.
@@ -781,6 +850,7 @@ def test_13_a_killed_worker_leaves_a_box_that_the_next_start_resets(sandbox, con
     assert waited < wall_seconds + 10, f"resetting the boxes took {waited:.1f} s"
     for other in range(SLOTS):
         assert nothing_left(other, box_root) == [], f"slot {other}"
+    assert glob.glob(left_metadata) == [], "the killed worker's metadata directory is still in the temporary directory"
 
     # The slot works again and holds nothing of the job that was interrupted.
     compiled, run = run_once(sandbox, programs.LIST_BOX, slot=slot)
@@ -866,7 +936,7 @@ def test_15_simultaneous_jobs_see_nothing_of_each_other(sandbox, box_root) -> No
 def test_15_hostile_neighbours_do_not_disturb_another_students_job(sandbox, box_root) -> None:
     quiet = programs.STUDENT_PROGRAMS[2]  # structs: sorts a small class list
     hostile_jobs = [
-        (programs.FORK_BOMB, [""], {"max_processes": 8, "cpu_time_ms": 3000, "wall_time_ms": 10000}, (base.RUN_TLE, base.RUN_RUNTIME_ERROR)),
+        (programs.FORK_BOMB, [""], {"max_processes": 8, "cpu_time_ms": 3000, "wall_time_ms": 10000}, FORK_BOMB_ENDINGS),
         (programs.MEMORY_HOG, ["hog\n"], {"memory_kb": 64 * MB, "cpu_time_ms": 5000, "wall_time_ms": 12000}, (base.RUN_MLE, base.RUN_RUNTIME_ERROR)),
         (programs.OUTPUT_FLOOD, ["out\n", "err\n"], {"max_output_bytes": 16384, "cpu_time_ms": 3000, "wall_time_ms": 8000}, (base.RUN_OLE,)),
     ]

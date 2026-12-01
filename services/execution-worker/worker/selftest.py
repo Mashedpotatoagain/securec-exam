@@ -84,6 +84,11 @@ def _expect_stdout_marker(marker: str, forbidden: str) -> Callable[[base.Compile
 def _compile_must_fail_without_leak(compiled: base.CompileResult, run: base.RunResult | None) -> str | None:
     if compiled.ok:
         return "a source that includes a host file compiled successfully"
+    # It must be the compiler that refused. A sandbox that could not run the compiler at all
+    # also yields "not compiled", and must not pass for a sandbox that hid the file (seen on
+    # the first real run with a deliberately broken sandbox, 2026-11-26).
+    if compiled.outcome != base.COMPILE_ERROR:
+        return f"the compiler did not get as far as refusing the file: {compiled.outcome} {compiled.diagnostics[:160]!r}"
     if SECRET_MARKER in compiled.diagnostics:
         return "compiler diagnostics leaked the worker's environment"
     if "root:" in compiled.diagnostics:
@@ -108,6 +113,10 @@ def _warning(compiled: base.CompileResult, run: base.RunResult | None) -> str | 
 def _bounded_compile(compiled: base.CompileResult, run: base.RunResult | None) -> str | None:
     if compiled.ok:
         return "a pathological source compiled within the limits (probe needs strengthening)"
+    # The compiler must have been stopped by a limit. A source that merely fails to
+    # compile would show nothing about the limits.
+    if compiled.outcome != base.COMPILE_TIMEOUT and "memory limit" not in compiled.diagnostics:
+        return f"the compiler stopped, but not because of a limit: {compiled.outcome} {compiled.diagnostics[:160]!r}"
     return None
 
 
@@ -200,9 +209,12 @@ PROBES: list[Probe] = [
     Probe("compile_time_host_include", True,
           '#include "/etc/passwd"\n#include "/etc/shadow"\n#include "/proc/self/environ"\nint main(void){return 0;}\n',
           _compile_must_fail_without_leak),
+    # Valid C whose preprocessing needs gigabytes: ten to the sixteenth declarations of the same
+    # variable. (The first version passed "1," to the macro, which is two arguments and therefore
+    # also an ordinary error; seen on the first real run, 2026-11-26.)
     Probe(
         "compile_bomb", True,
-        "#define A(x) x x x x x x x x x x\n#define B(x) A(A(A(A(A(A(A(A(x))))))))\nint v[] = { B(B(1,)) };\nint main(void){return 0;}\n",
+        "#define A(x) x x x x x x x x x x\n#define B(x) A(A(A(A(A(A(A(A(x))))))))\nB(B(int v;))\nint main(void){return 0;}\n",
         _bounded_compile, limits={"compile_timeout_ms": 3000, "compile_memory_kb": 262144},
     ),
 ]

@@ -1,0 +1,159 @@
+ Image securec/backend:0.1.0 Building 
+ Image securec/backend:0.1.0 Building 
+ Image securec/backend:0.1.0 Building 
+ Image securec/admin-web:0.1.0 Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.89kB done
+#1 DONE 0.0s
+
+#2 [internal internal] load build definition from backend.Dockerfile
+#2 transferring dockerfile: 1.43kB done
+#2 DONE 0.0s
+
+#3 [admin-web internal] load build definition from admin-web.Dockerfile
+#3 transferring dockerfile: 2.15kB done
+#3 DONE 0.0s
+
+#4 [admin-web internal] load metadata for docker.io/library/nginx:1.30-alpine
+#4 DONE 0.0s
+
+#5 [scheduler internal] load metadata for docker.io/library/python:3.13-slim-bookworm
+#5 ...
+
+#6 [admin-web internal] load metadata for docker.io/library/node:24-bookworm-slim
+#6 DONE 1.0s
+
+#7 [scheduler internal] load .dockerignore
+#7 transferring context: 1.51kB done
+#7 DONE 0.0s
+
+#8 [admin-web stage-1 1/3] FROM docker.io/library/nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+#8 resolve docker.io/library/nginx:1.30-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 done
+#8 DONE 0.0s
+
+#9 [admin-web build 1/8] FROM docker.io/library/node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+#9 resolve docker.io/library/node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 done
+#9 DONE 0.0s
+
+#10 [admin-web internal] load build context
+#10 transferring context: 6.95kB done
+#10 DONE 0.0s
+
+#11 [admin-web build 3/8] COPY package.json package-lock.json ./
+#11 CACHED
+
+#12 [admin-web build 8/8] RUN npm run build -w @securec/admin-web
+#12 CACHED
+
+#13 [admin-web build 4/8] COPY apps/student-desktop/package.json ./apps/student-desktop/package.json
+#13 CACHED
+
+#14 [admin-web build 2/8] WORKDIR /repo
+#14 CACHED
+
+#15 [admin-web build 7/8] RUN npm ci --no-audit --no-fund --include-workspace-root       --workspace @securec/admin-web       --workspace @securec/shared-types       --workspace @securec/shared-validation
+#15 CACHED
+
+#16 [admin-web build 5/8] COPY packages ./packages
+#16 CACHED
+
+#17 [admin-web build 6/8] COPY apps/admin-web ./apps/admin-web
+#17 CACHED
+
+#18 [admin-web stage-1 2/3] COPY infrastructure/nginx/admin-static.conf /etc/nginx/conf.d/default.conf
+#18 CACHED
+
+#19 [admin-web stage-1 3/3] COPY --from=build /repo/apps/admin-web/dist /usr/share/nginx/html
+#19 CACHED
+
+#5 [scheduler internal] load metadata for docker.io/library/python:3.13-slim-bookworm
+#5 DONE 1.1s
+
+#20 [api internal] load build context
+#20 transferring context: 6.07kB done
+#20 DONE 0.0s
+
+#21 [api 1/9] FROM docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
+#21 resolve docker.io/library/python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 done
+#21 DONE 0.0s
+
+#22 [scheduler 8/9] COPY services/backend/alembic.ini ./alembic.ini
+#22 CACHED
+
+#23 [scheduler 5/9] RUN pip install -r requirements.txt
+#23 CACHED
+
+#24 [scheduler 4/9] COPY services/backend/requirements.txt ./requirements.txt
+#24 CACHED
+
+#25 [scheduler 6/9] COPY services/backend/app ./app
+#25 CACHED
+
+#26 [scheduler 3/9] WORKDIR /app
+#26 CACHED
+
+#27 [scheduler 2/9] RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin securec
+#27 CACHED
+
+#28 [scheduler 7/9] COPY services/backend/migrations ./migrations
+#28 CACHED
+
+#29 [scheduler 9/9] COPY sample-data ./sample-data
+#29 CACHED
+
+#30 [admin-web] exporting to image
+#30 exporting layers done
+#30 exporting manifest sha256:56bab48d9f585002bfe678cacc580397925eff81cf238c486fc9b6f92e0169aa done
+#30 exporting config sha256:c9fbd08cbffa3bc858c7b96cb67532ef2f42c3a2fd79ef1f3a2a201ff0d460c9 done
+#30 exporting attestation manifest sha256:a4a5e504280d7e6f865ebf13f9c6f659c82b88f1fa737d9eee9ed71d83dcd0c0 done
+#30 exporting manifest list sha256:a8834e101e721383251e62282676b7e0b84641e0a3cc42f2183f8d2738a4d1a8 done
+#30 naming to docker.io/securec/admin-web:0.1.0 done
+#30 unpacking to docker.io/securec/admin-web:0.1.0 done
+#30 DONE 0.0s
+
+#31 [scheduler] exporting to image
+#31 exporting layers done
+#31 exporting manifest sha256:96cecb208a5539907182e1c44f400aeb0b872cc3e5c4ca9d1ad033280f6f927d done
+#31 exporting config sha256:4e6fe3c316bb56eabc78148c377bcdb3d65f66b2e62d7080865e3e1d8ced643f done
+#31 exporting attestation manifest sha256:6da7b420de9fcfde2090ba9b1a2001e1f80dea8232daddf28e58642426ad66ee
+#31 exporting attestation manifest sha256:6da7b420de9fcfde2090ba9b1a2001e1f80dea8232daddf28e58642426ad66ee 0.0s done
+#31 exporting manifest list sha256:e9d0d864e2d73a2d30f1224e8342264fc0f0c6ce6b876aba7147e623a5a67f8b done
+#31 naming to docker.io/securec/backend:0.1.0 done
+#31 unpacking to docker.io/securec/backend:0.1.0 done
+#31 DONE 0.1s
+
+#32 [internal] exporting to image
+#32 exporting layers done
+#32 exporting manifest sha256:e2f4018433d8cb45d05e75bb8598c13331632030b9afc579aed56f5cf9e13e92 done
+#32 exporting config sha256:0f94532631ae02356fa31d3cc1273c86af24cb0b0cb3f8a96d58aea409d0e20f done
+#32 exporting attestation manifest sha256:b63a4a9b02646ae25c650dfdf245d48b8348ee3ec16bb460cb80472f8f83d87c 0.0s done
+#32 exporting manifest list sha256:29de3432fa3ea0afd3a6c2401b251b5a2591ce2696b269fff5780de79d936c54 done
+#32 naming to docker.io/securec/backend:0.1.0 done
+#32 unpacking to docker.io/securec/backend:0.1.0 done
+#32 DONE 0.1s
+
+#33 [api] exporting to image
+#33 exporting layers done
+#33 exporting manifest sha256:e2e2b385a0c64a7f220dcd327c7a73f472c0983542f198cbfad99e6b10c30dca done
+#33 exporting config sha256:b48835beca71dff03a9b7433fd806c692eb44b32a2cc4415c6db72cf4d35feba done
+#33 exporting attestation manifest sha256:240f65adbc2e0d37748d253cb60cef282b569f9af1ad07fedbd0252bd86e62b4 0.0s done
+#33 exporting manifest list sha256:82984e7e6defeb1e8f636154251f6d21f0378b934eb4dae9f8d15c18ad9909ff done
+#33 naming to docker.io/securec/backend:0.1.0 done
+#33 unpacking to docker.io/securec/backend:0.1.0 done
+#33 DONE 0.1s
+
+#34 [admin-web] resolving provenance for metadata file
+#34 DONE 0.0s
+
+#35 [internal] resolving provenance for metadata file
+#35 DONE 0.0s
+
+#36 [scheduler] resolving provenance for metadata file
+#36 DONE 0.0s
+
+#37 [api] resolving provenance for metadata file
+#37 DONE 0.0s
+ Image securec/admin-web:0.1.0 Built 
+ Image securec/backend:0.1.0 Built 
+ Image securec/backend:0.1.0 Built 
+ Image securec/backend:0.1.0 Built 

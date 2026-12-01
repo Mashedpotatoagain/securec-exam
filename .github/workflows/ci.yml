@@ -83,10 +83,18 @@ jobs:
         run: docker build -f infrastructure/docker/worker.Dockerfile -t securec/worker:ci .
       # mode=0755 as in the Compose files: Docker's default for a tmpfs is 1777,
       # and isolate requires its box directory to be writable by root only.
+      # A hosted runner has swap on and pipes core dumps to apport; the worker's
+      # entry point refuses such a host. The runner is thrown away afterwards.
+      - name: Prepare the runner as a worker host
+        run: sudo sh scripts/deploy/prepare-worker-host.sh
+      # The shape docker-compose.worker.yml gives the worker (not "privileged").
       - name: Run every isolation probe
         run: >-
-          docker run --rm --privileged --cgroupns=private
-          --tmpfs /var/local/lib/isolate:size=512m,exec,mode=0755
+          docker run --rm --cgroupns=private --cap-drop ALL
+          --cap-add SYS_ADMIN --cap-add NET_ADMIN --cap-add SYS_CHROOT --cap-add SETUID
+          --cap-add SETGID --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE
+          --security-opt apparmor=unconfined --security-opt writable-cgroups=true
+          --tmpfs /var/local/lib/isolate:size=512m,exec,mode=0755 --tmpfs /tmp
           securec/worker:ci selftest
 
   deployment:

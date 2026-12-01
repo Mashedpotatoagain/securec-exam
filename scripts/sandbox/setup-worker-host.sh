@@ -17,10 +17,12 @@
 # It can be run again: every step looks at what is there and does only what is
 # missing. Run it from a copy of the repository on the worker host.
 #
-# STATUS: Implemented but untested. Written on a Windows machine with no Linux
-# host. Checked there only for shell syntax and by running --plan under Git
-# Bash, where it stops at "not Linux". No step below has been executed. Read the
-# plan it prints before answering yes.
+# STATUS: run on 2026-11-26 on one host, a fresh Ubuntu 24.04.5 cloud image in a
+# KVM guest (kernel 6.8): a first run, a second run that changed nothing, a run
+# that repaired a host on which apport had been switched back on, and a reboot.
+# See docs/SANDBOX_VALIDATION.md. Not run on Ubuntu 26.04, on a machine with
+# swap, or on any other distribution: the swap step and --any-os have never
+# executed. Read the plan it prints before answering yes.
 #
 # What it follows: isolate's own README and manual page (INSTALLATION) at the
 # pinned tag, read on 2026-11-26. docs/SANDBOX_VALIDATION.md quotes them.
@@ -65,7 +67,7 @@ for argument in "$@"; do
     --any-os) ANY_OS=1 ;;
     --tmpfs-size=*) TMPFS_SIZE="${argument#*=}" ;;
     --venv=*) VENV_DIR="${argument#*=}" ;;
-    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: ${argument} (see --help)" >&2; exit 64 ;;
   esac
 done
@@ -365,8 +367,12 @@ else
   say "${SYSCTL_FILE} written"
 fi
 if systemctl list-unit-files apport.service 2>/dev/null | grep -q '^apport\.service'; then
-  systemctl disable --now apport.service || true
-  say "apport.service disabled"
+  if systemctl is-enabled --quiet apport.service 2>/dev/null || systemctl is-active --quiet apport.service 2>/dev/null; then
+    systemctl disable --now apport.service
+    say "apport.service disabled"
+  else
+    say "apport.service already disabled"
+  fi
 fi
 sysctl --quiet --load "${SYSCTL_FILE}"
 case "$(cat /proc/sys/kernel/core_pattern)" in
@@ -404,4 +410,5 @@ say "$("${VENV_DIR}/bin/python" --version), $("${VENV_DIR}/bin/python" -m pytest
 step "done"
 say "$("${ISOLATE_BIN}" --version | head -n 1), $(gcc --version | head -n 1)"
 say "Nothing has been validated yet. As the ordinary user who will run the worker (not root):"
-say "    ${REPOSITORY}/scripts/sandbox/run-sandbox-validation.sh"
+say "    bash ${REPOSITORY}/scripts/sandbox/run-sandbox-validation.sh"
+say "After any reboot or upgrade:  bash ${REPOSITORY}/scripts/sandbox/check-host-state.sh"

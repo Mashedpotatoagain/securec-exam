@@ -223,9 +223,13 @@ class Box:
         self.owner = owner
 
     def compile(self, source: str, standard: str, limits: dict[str, int]) -> base.CompileResult:
+        if self.owner.broken == "compile":
+            return base.CompileResult(base.COMPILE_UNAVAILABLE, "The sandbox reported an internal error.")
         return base.CompileResult(base.COMPILE_SUCCESS)
 
     def run(self, stdin: str, limits: dict[str, int]) -> base.RunResult:
+        if self.owner.broken == "run":
+            return base.RunResult(base.RUN_UNAVAILABLE, stderr="The sandbox reported an internal error.")
         return base.RunResult(base.RUN_SUCCESS, exit_code=0, stdout="ok\n")
 
     def kill(self) -> None:
@@ -240,11 +244,12 @@ class Box:
 class Sandbox:
     """A stand-in that claims to isolate, so that only the self-test stands between it and jobs."""
 
-    def __init__(self, fail_open: bool = False, fail_close: bool = False) -> None:
+    def __init__(self, fail_open: bool = False, fail_close: bool = False, broken: str = "") -> None:
         self.info = base.SandboxInfo("isolate", "stand-in", dict.fromkeys(
             ("network", "filesystem", "memory", "cpu_time", "wall_time", "processes", "output"), True))
         self.fail_open = fail_open
         self.fail_close = fail_close
+        self.broken = broken  # "compile": every compile is a sandbox failure; "run": every run is
         self.closed = 0
         self.events: list[str] = []
 
@@ -333,6 +338,40 @@ def test_a_sandbox_that_cannot_open_a_box_fails_every_probe() -> None:
     assert server.claims == 0 and server.heartbeats[0][1] is False
     summary = server.heartbeats[0][2]["selftest"]
     assert summary["passed"] is False and len(summary["failed"]) == len(selftest.PROBES) == summary["total"]
+
+
+@pytest.mark.parametrize("broken", ["compile", "run"])
+def test_a_sandbox_that_cannot_run_anything_passes_no_probe_at_all(broken: str) -> None:
+    # Boxes open, but isolate fails inside them: every compile, or every run, is reported as a sandbox
+    # failure. (On the real host this is what a missing memory controller looks like.) No probe may pass,
+    # not even those that expect "this must not compile": a compiler that never ran proves nothing.
+    # Before the first real run, compile_time_host_include passed in exactly this situation.
+    results = selftest.run_probes(Sandbox(broken=broken))
+    assert len(results) == len(selftest.PROBES)
+    assert [result.name for result in results if result.passed] == []
+
+    server = Server()
+    assert _worker(Sandbox(broken=broken), server).serve() == 2
+    assert server.claims == 0 and server.heartbeats[0][1] is False
+    assert len(server.heartbeats[0][2]["selftest"]["failed"]) == len(selftest.PROBES)
+
+
+def test_the_two_compile_probes_pass_only_when_the_compiler_itself_was_what_stopped() -> None:
+    probes = {probe.name: probe.check for probe in selftest.PROBES}
+    refused = base.CompileResult(base.COMPILE_ERROR, "main.c:1:10: fatal error: /etc/passwd: No such file or directory\n")
+    assert probes["compile_time_host_include"](refused, None) is None
+    for outcome in (base.COMPILE_UNAVAILABLE, base.COMPILE_TIMEOUT):
+        assert probes["compile_time_host_include"](base.CompileResult(outcome, "x"), None) is not None
+    leaked = base.CompileResult(base.COMPILE_ERROR, "main.c:1: error: root:x:0:0:root:/root:/bin/bash\n")
+    assert "leaked" in probes["compile_time_host_include"](leaked, None)
+
+    out_of_memory = base.CompileResult(base.COMPILE_ERROR, "Compilation exceeded the memory limit.\n")
+    assert probes["compile_bomb"](out_of_memory, None) is None
+    assert probes["compile_bomb"](base.CompileResult(base.COMPILE_TIMEOUT, "Compilation exceeded the time limit.\n"), None) is None
+    # An ordinary compile error is not a limit doing its work, and neither is a sandbox failure.
+    assert probes["compile_bomb"](base.CompileResult(base.COMPILE_ERROR, "main.c:3:20: error: macro \"B\" passed 2 arguments\n"), None) is not None
+    assert probes["compile_bomb"](base.CompileResult(base.COMPILE_UNAVAILABLE, "The sandbox reported an internal error."), None) is not None
+    assert probes["compile_bomb"](base.CompileResult(base.COMPILE_SUCCESS), None) is not None
 
 
 def test_a_selftest_that_cannot_be_completed_counts_as_failed(monkeypatch: pytest.MonkeyPatch) -> None:

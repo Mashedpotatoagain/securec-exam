@@ -3,13 +3,15 @@
 How to build, configure, sign and distribute the SecureC Exam student client
 (`apps/student-desktop`).
 
-> **Status on 2026-11-26.**
-> - **Windows x64:** one unsigned NSIS installer has been built, on the development machine
->   (Windows 11 Pro, build 26200). It has never been installed. The copy on disk was built at 04:14
->   that day, **before** later changes to the client, and must be rebuilt before it is tested
->   (section 4.1).
-> - **macOS (Apple Silicon and Intel):** no installer exists. Nothing has been built. No Mac was
->   available.
+> **Status on 2026-11-26, except the Windows installer, which was rebuilt on 2026-12-01.**
+> - **Windows x64:** an unsigned NSIS installer has been built, on the development machine
+>   (Windows 11 Pro, build 26200). It has never been installed. The copy on disk was built after
+>   the client's unit tests and end-to-end suite had passed on the same source; section 4.1 gives
+>   its build time, size and checksum. Earlier builds, the first of them made at 04:14 on
+>   2026-11-26, predate later fixes to the client and must not be used.
+> - **macOS (Apple Silicon and Intel):** Blocked by external requirements: on 2026-11-26 the
+>   project owner postponed macOS testing and development until a Mac is available. No installer
+>   exists. Nothing has been built. No Mac was available.
 > - **Linux:** no package exists. Nothing has been built. No Linux host was available.
 > - **Signing and notarisation:** not configured. No signing identity was available on any
 >   platform.
@@ -17,8 +19,8 @@ How to build, configure, sign and distribute the SecureC Exam student client
 >   `.github/workflows/package.yml` workflow, and everything in section 6. The macOS and Linux
 >   platform adapters inside the client have never executed either.
 > - No installer has been through an install, upgrade or uninstall on any platform. The effect of
->   the Electron fuses and of asar integrity validation has been seen only as far as "the unpacked
->   Windows build started and showed its first window".
+>   the Electron fuses and of asar integrity validation has been seen only as far as "an earlier
+>   unpacked Windows build started and showed its first window" (`docs/TESTING_REPORT.md`).
 
 Contents
 
@@ -146,9 +148,10 @@ address.
 
 **Builds made from source older than 2026-11-26 could not accept a typed address at all.** The
 client's own request filter cancelled that health check, because the address being verified was
-not yet the configured server. The Windows installer built at 04:14 on that day is such a build.
-The source has since been corrected (`electron/serverCheck.ts`, `electron/lockdown.ts`) and the
-correction is covered by unit tests; it has not been seen working in a running application. Manual
+not yet the configured server. The Windows installer built at 04:14 on that day was such a build;
+the one now on disk (section 4.1) was built from the corrected source.
+The correction (`electron/serverCheck.ts`, `electron/lockdown.ts`) is covered by unit tests; it
+has not been seen working in a running application. Manual
 test W-02 in [MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md) is where that is checked.
 
 ### Certificates
@@ -175,10 +178,10 @@ Before a build meant for students, add `icon.ico`, `icon.icns` and `icon.png` to
 
 | | |
 | --- | --- |
-| Status of the build | Tested in development: built, unsigned, on Windows 11 Pro build 26200, after the client fixes of the readiness cycle (the unit tests, 178, and the end-to-end suite, 2, passed on the same source immediately before) |
+| Status of the build | Tested in development: built, unsigned, on Windows 11 Pro build 26200, after the client fixes of the readiness cycle (the unit tests, 180, and the end-to-end suite, 2, passed on the same source immediately before) |
 | Status of the installer | Implemented but untested: never installed, upgraded or uninstalled |
 | Blocker | For testing: none; it needs the owner at the machine ([MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md)). For distribution: no code-signing certificate, and no icon |
-| On disk | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe`, 123,048,627 bytes, built 2026-11-26 21:06:37 +05:30, SHA-256 `D163CD16783FF1929C189F66958EE9775C2B74C9E229420C9B5C880AFA2A91AE`, not signed, no server address provisioned. It is the build for the manual tests ([MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md)); **not for distribution** (unsigned, default icon). If the client source has changed since that time, rebuild before testing |
+| On disk | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe`, 123,053,401 bytes, built 2026-12-01 13:29:32 +05:30, SHA-256 `00EBD9CEDD013CB7354133AE2BCAD78BD5EDC2401F4B9B70C91F7D37197863FB`, not signed, no server address provisioned. It is the build for the manual tests ([MANUAL_PLATFORM_TESTS.md](MANUAL_PLATFORM_TESTS.md)); **not for distribution** (unsigned, default icon). If the client source has changed since that time, rebuild before testing |
 
 Commands (PowerShell 7):
 
@@ -229,8 +232,8 @@ development machine was not recorded; the build that exists completed.
 
 | | |
 | --- | --- |
-| Status | Implemented but untested: the target is configured and has never been built. **No DMG exists** |
-| Blocker | Blocked by external requirements: no Mac; no "Developer ID Application" certificate; no Apple notarisation credentials |
+| Status | Blocked by external requirements: on 2026-11-26 the project owner postponed macOS testing and development until a Mac is available. The target is configured and has never been built. **No DMG exists** |
+| Blocker | No Mac; no "Developer ID Application" certificate; no Apple notarisation credentials |
 
 The configuration builds for both Mac architectures in one run:
 
@@ -282,8 +285,8 @@ Notes, all unverified:
 
 | | |
 | --- | --- |
-| Status | Implemented but untested. **The configuration supports it**: `mac.target` lists `x64` beside `arm64`, as a separate DMG. It has never been built. **No DMG exists** |
-| Blocker | Blocked by external requirements: as 4.2. In addition, an Intel Mac is needed to *run* the result; building the x64 file on an Apple Silicon Mac is expected to work because there are no native modules, and has not been tried |
+| Status | Blocked by external requirements, for the reason given in 4.2. **The configuration supports it**: `mac.target` lists `x64` beside `arm64`, as a separate DMG. It has never been built. **No DMG exists** |
+| Blocker | As 4.2. In addition, an Intel Mac is needed to *run* the result; building the x64 file on an Apple Silicon Mac is expected to work because there are no native modules, and has not been tried |
 
 Commands: as 4.2. For the Intel file only:
 
@@ -452,8 +455,9 @@ any. The remedy for a warning is a signature.
   server address.
 - The version is **reported by the client** and can be forged by a modified one. The minimum is a
   compatibility gate that keeps honest students on a working build. It is not a security control.
-- **Two builds of the same version are indistinguishable to the server.** The stale Windows
-  installer and a rebuilt one are both `0.1.0`; only the checksum tells them apart. Raise the
+- **Two builds of the same version are indistinguishable to the server.** The Windows installer
+  built at 04:14 on 2026-11-26 and the ones built later, after several fixes, are all `0.1.0`;
+  only the checksum tells them apart. Raise the
   version before distributing anything, so that builds can be told apart and an old one excluded
   by the minimum.
 
@@ -553,7 +557,8 @@ Found by reading the configuration and the client.
 
 | Where | State |
 | --- | --- |
-| The Windows installer in `release/` | Stale. Built before later source changes, and from source in which a typed server address could never be accepted (section 3). Rebuild |
+| The Windows installer in `release/` | Rebuilt from the corrected source; section 4.1 gives its build time, size and SHA-256, which must be checked before it is used. It replaces earlier builds of the same name, the first of them (04:14 on 2026-11-26) made from source in which a typed server address could never be accepted (section 3). Any later change to the client source makes it stale again: rebuild. Never installed |
+| macOS, both architectures | Blocked by external requirements: postponed by the project owner on 2026-11-26 until a Mac is available |
 | `electron-builder.yml`, `directories.buildResources: build-resources` | The folder exists with a `README.md` naming the icon files an institution adds. **No icon is shipped**: a build made as-is carries Electron's default icon |
 | `electron-builder.yml`, `extraResources` from `provisioning` | The folder exists with a `README.md` giving the file name and format. The provisioning file itself is yours to add and is ignored by Git (section 3) |
 | `.github/workflows/package.yml` | Writes the `.sha256` files it uploads and can provision the server address from a repository variable (section 9). Never run |

@@ -10,8 +10,11 @@
 # The portal reaches the API through its own origin (http://localhost:8080/api),
 # forwarded by infrastructure/nginx/admin-dev.conf.
 #
-# This file is for development. The worker container is privileged and shares a
-# machine with the database here, which is exactly what production must not do.
+# This file is for development. The worker container holds powerful capabilities
+# and shares a machine with the database here, which is exactly what production
+# must not do. Its entry point refuses to start on a machine that has swap on or
+# pipes core dumps to a helper (scripts/deploy/prepare-worker-host.sh sets both);
+# for development without the sandbox use scripts/setup/start-dev.ps1 instead.
 # Production files are in infrastructure/deployment.
 #
 # STATUS: written but not run during development (no container runtime was
@@ -77,10 +80,16 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/worker.Dockerfile
-    privileged: true
+    # The same shape as infrastructure/deployment/docker-compose.worker.yml, which explains it.
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, NET_ADMIN, SYS_CHROOT, SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE]
+    security_opt:
+      - apparmor=unconfined
+      - writable-cgroups=true
     cgroup: private
     tmpfs:
       - /var/local/lib/isolate:size=512m,exec,mode=0755
+      - /tmp
     environment:
       SECUREC_ENV: development
       SECUREC_SANDBOX: isolate

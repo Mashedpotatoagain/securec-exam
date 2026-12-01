@@ -3,16 +3,18 @@
 What to back up, how the provided scripts work, how to rehearse a restore, and what to do when
 something fails during a live examination.
 
-> **Written but not run.** `infrastructure/backup/backup.sh` and `restore.sh` have never been
-> executed against a container runtime or a database. Both were corrected after a review by reading
-> (`restore.sh` was rewritten; [DEPLOYMENT_VALIDATION.md](DEPLOYMENT_VALIDATION.md) lists what was
-> wrong), and sections 4 and 5 describe the scripts as they are now. Their shell logic has been
-> exercised only with stand-in commands in place of `docker`, which says nothing about PostgreSQL.
-> The recovery behaviour of the application described in section 6 comes from the code and from
-> automated tests that ran on SQLite and a fake Redis on one machine; no outage has been rehearsed
-> against a deployed stack. Rehearse every procedure here before you depend on it:
-> `scripts/deploy/validate-deployment.sh --allow-destructive` runs a backup and a restore with
-> synthetic records on a scratch host.
+> **Run once, with synthetic records, in a validation environment.** On 2026-11-26
+> `infrastructure/backup/backup.sh` and `restore.sh` were run against the deployed stack in a
+> virtual machine (PostgreSQL 18 in its container): a backup, three refusals (no confirmation, a
+> checksum mismatch, a truncated dump, which failed before the database was touched) and a
+> restore, after which the record written before the backup was present, the one written after
+> it absent, and the replaced database kept. The same run killed the API and the database and
+> stopped Redis and watched the stack recover. [DEPLOYMENT_VALIDATION.md](DEPLOYMENT_VALIDATION.md)
+> has the observations. **Not exercised:** a restore while an examination is running (the branch
+> that holds the scheduler back), a database of realistic size, real data, and any outage during
+> a real examination. Rehearse every procedure here on your own hosts before you depend on it:
+> `scripts/deploy/validate-deployment.sh --allow-destructive` runs the backup and the restore
+> with synthetic records on a scratch host.
 
 Contents
 

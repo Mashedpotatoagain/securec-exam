@@ -1027,11 +1027,10 @@ int main(void) {
 
 # ----- the compile stage ------------------------------------------------------------
 
-# Takes minutes and gigabytes if nothing stops it (the same idea as the self-test's compile bomb).
-COMPILE_BOMB = (
-    "#define A(x) x x x x x x x x x x\n#define B(x) A(A(A(A(A(A(A(A(x))))))))\n"
-    "int v[] = { B(B(1,)) };\nint main(void){return 0;}\n"
-)
+# Valid C whose preprocessing needs gigabytes of memory (the self-test's compile bomb). On the first
+# real run it used 268 MB within 0.14 s: it is a memory bomb, not a slow compile. Tests that need the
+# compiler to run for a while use many_warnings() instead.
+COMPILE_BOMB = "#define A(x) x x x x x x x x x x\n#define B(x) A(A(A(A(A(A(A(A(x))))))))\nB(B(int v;))\nint main(void){return 0;}\n"
 
 
 def include_host_file(path: str) -> str:

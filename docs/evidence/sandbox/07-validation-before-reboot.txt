@@ -1,0 +1,380 @@
+command: bash /home/securec/src/scripts/sandbox/run-sandbox-validation.sh
+date (UTC): 2026-11-26T15:50:30Z
+host: securec-worker (user securec, uid 1000)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+----- output -----
+SecureC Exam: sandbox validation
+command: /home/securec/src/scripts/sandbox/run-sandbox-validation.sh
+date (UTC): 2026-11-26T15:50:30Z
+host: securec-worker (user securec, uid 1000), booted 2026-11-26 15:47:36
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+isolate: The process isolator 2.7
+isolate tag and commit: v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+evidence file: /home/securec/src/docs/evidence/sandbox/sandbox-validation-20261126T155030Z-securec-worker.txt
+
+======================================================================
+0. host state
+======================================================================
+
+$ bash /home/securec/src/scripts/sandbox/check-host-state.sh
+booted: 2026-11-26 15:47:36   now: 2026-11-26 15:50:30   kernel: 6.8.0-147-generic
+
+ok      isolate program (/usr/local/bin/isolate): root 4755
+ok      isolate version: The process isolator 2.7 [v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3]
+ok      isolate accepts its configuration: isolate --check-config exit 0
+ok      isolate.service: enabled, active
+ok      isolate's control group: /sys/fs/cgroup/isolate.slice/isolate.service
+ok      controllers enabled for boxes: cpuset memory
+ok      box directory (/var/local/lib/isolate): tmpfs rw,nosuid,nodev,relatime,size=1048576k,mode=755,inode64
+ok      var-local-lib-isolate.mount: enabled, active
+ok      kernel.core_pattern: core
+ok      apport.service: disabled
+ok      fs.protected_hardlinks: 1
+ok      fs.protected_symlinks: 1
+ok      kernel.dmesg_restrict: 1
+ok      swap areas in use: 0
+ok      /sys/fs/cgroup: cgroup2fs
+
+HOST STATE: as set up
+
+-- host is as setup-worker-host.sh left it (check-host-state.sh): Passed
+
+======================================================================
+1. isolate installation
+======================================================================
+
+$ /usr/local/bin/isolate --version
+The process isolator 2.7
+(c) 2012--2026 Martin Mares and Bernard Blackham
+Built on 2026-11-26 from Git commit v2.7
+owner and mode of /usr/local/bin/isolate: root 4755
+
+$ sha256sum /usr/local/bin/isolate
+2dea26fe1071f994c4dfcc48db99416e1f1fbbaa6ff4efd41c6a3fc2dff22f38  /usr/local/bin/isolate
+
+$ cat /opt/securec-worker/isolate.installed
+v2.7 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+
+$ /usr/local/bin/isolate -vv --check-config
+Config: box_root=/var/local/lib/isolate lock_root=/run/isolate/locks cg_root=auto:/run/isolate/cgroup
+Config: first_uids=60000 first_gid=60000 num_boxes=1000
+Config: restricted_init=0 syscall_flags=65535
+
+$ systemctl is-active isolate.service
+active
+
+$ /usr/local/bin/isolate --print-cg-root
+/sys/fs/cgroup/isolate.slice/isolate.service
+
+-- 1. isolate 2.7 installed as its documentation requires: Passed
+
+======================================================================
+2. versions
+======================================================================
+date (UTC): 2026-11-26T15:50:30Z
+user: securec (uid 1000)
+repository: /home/securec/src
+repository commit: not a git checkout (the checksums below identify the code that was tested)
+
+$ uname -a
+Linux securec-worker 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+
+$ cat /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.5 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=noble
+LOGO=ubuntu-logo
+file system type of /sys/fs/cgroup: cgroup2fs
+
+$ cat /sys/fs/cgroup/cgroup.controllers
+cpuset cpu io memory hugetlb pids rdma misc
+
+$ cat /sys/fs/cgroup/isolate.slice/isolate.service/cgroup.controllers
+cpuset cpu io memory pids
+
+$ cat /sys/fs/cgroup/isolate.slice/isolate.service/cgroup.subtree_control
+cpuset memory
+
+$ /usr/bin/gcc --version
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+Copyright (C) 2023 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+
+$ ld --version
+GNU ld (GNU Binutils for Ubuntu) 2.42
+Copyright (C) 2024 Free Software Foundation, Inc.
+This program is free software; you may redistribute it under the terms of
+the GNU General Public License version 3 or (at your option) a later version.
+This program has absolutely no warranty.
+
+$ ldd --version
+ldd (Ubuntu GLIBC 2.39-0ubuntu8.12) 2.39
+Copyright (C) 2024 Free Software Foundation, Inc.
+This is free software; see the source for copying conditions.  There is NO
+warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+Written by Roland McGrath and Ulrich Drepper.
+
+$ /opt/securec-worker/venv/bin/python --version
+Python 3.12.3
+
+$ /opt/securec-worker/venv/bin/python -m pip freeze --disable-pip-version-check
+anyio==4.16.0
+certifi==2026.11.20
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+pytest==9.2.0
+typing_extensions==4.16.0
+
+$ nproc
+6
+
+$ free -m
+               total        used        free      shared  buff/cache   available
+Mem:            5923         570        4479           1        1128        5352
+Swap:              0           0           0
+
+$ swapon --show
+
+$ findmnt -M /var/local/lib/isolate
+TARGET                 SOURCE FSTYPE OPTIONS
+/var/local/lib/isolate tmpfs  tmpfs  rw,nosuid,nodev,relatime,size=1048576k,mode=755,inode64
+
+$ sysctl kernel.core_pattern fs.protected_hardlinks fs.protected_symlinks kernel.dmesg_restrict kernel.randomize_va_space
+kernel.core_pattern = core
+fs.protected_hardlinks = 1
+fs.protected_symlinks = 1
+kernel.dmesg_restrict = 1
+kernel.randomize_va_space = 2
+
+$ systemctl --version
+systemd 255 (255.4-1ubuntu8.19)
++PAM +AUDIT +SELINUX +APPARMOR +IMA +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified
+
+checksums of the code under test:
+2f34538294264f0c594f827b0c2fb1f0360e804a2f275fb7a375a65e1ce2195f  scripts/sandbox/check-fail-closed.sh
+06d487f82bf5d1297e5986c5b265f2ab1a592664b94fb7930acd10e07e8e6123  scripts/sandbox/check-host-state.sh
+3aa22a6b5056c348d233e40ab28e3e5b3aecb33b9dddbf385d196f8bece2382e  scripts/sandbox/dev-vm.sh
+7ab30c96f2a7f0ca1433d170a106ab57a04e8434d8215cf9dc9654e52cf68b6b  scripts/sandbox/record-evidence.sh
+52cb16111334fe7e32503c1144f280cd9d1d3b6ca27420d0e80943d2b2680263  scripts/sandbox/run-sandbox-validation.sh
+8e575ae863a6e1a13b670384b502565a88a607f41de5604904dbd5b8e86726f9  scripts/sandbox/setup-worker-host.sh
+5a05331ac7a13f842b964861ca94bdf80751aae8e9364a0ef0c7bbcfbbb04dc4  services/execution-worker/tests/conftest.py
+c14d023baf2ed5d9ed6d5819372c5d08283061e1623a797bc664b01978e322b0  services/execution-worker/tests/host_programs.py
+0ab46b8e8c8cce6cf32d66abe983ce8bc639ff7c3b0e8e208467b2430ec6e697  services/execution-worker/tests/test_compile_and_run.py
+c69be7ec943730b77184cc958ad15b01514b769266798aea03aee938c662554b  services/execution-worker/tests/test_fail_closed.py
+a1e6e68a8d575a82645add0ac954150f5a10936a28fa43d5936a1736b174ea13  services/execution-worker/tests/test_host_programs.py
+8b131f34c8f8b95b8404b6b0af89e2a0c1245578c7c068942bbb1513ea7f8cb7  services/execution-worker/tests/test_isolate_host.py
+bc1ce9dcfd06a4764033449f3a1307892cb4b5bb8b00ae80b75e247399b48d01  services/execution-worker/tests/test_isolate_unit.py
+62337fdb5c08e4b11cd33724298dd0dd646491839770eba89823a4bc558bd800  services/execution-worker/tests/test_units.py
+23274ac1b68ac5dcea32b2422de0fb52348995a2c0de7dd69fa50b29d9985680  services/execution-worker/worker/__init__.py
+7bdd20fefa2fa5abfc668da8fe66f1ba0aaa09414dc7d16c81b741e09c8192ee  services/execution-worker/worker/__main__.py
+c278962c5bae2d4b334303719e6259b0b7296f4be9969e25f457154380391f50  services/execution-worker/worker/client.py
+dcc859766f570c88025dafc36602e3664f41859b39f7512679d6bdd54cf2d716  services/execution-worker/worker/compiler/__init__.py
+cee4d9f6152a5d433fc8fdef8906859fadd9700c1402020da83bcd7f4df760ea  services/execution-worker/worker/config.py
+03215a69409df4274f73912fe298616db5a3523b2ef7385a786eeda2c69b765c  services/execution-worker/worker/sandbox/__init__.py
+53eba8251dc648dedab1e6f8db4464cbe1d81026bf036b7f6f3d123d56a8374b  services/execution-worker/worker/sandbox/base.py
+e71d7ec3d317606839d2f2c39ad6321bba4f7a5994f5e08bfd8570de561916ed  services/execution-worker/worker/sandbox/dev_unsafe.py
+05e3ec42e3f8d4f5f8e67e9d928419a468a160416cf88959ddae43411dcfc2f7  services/execution-worker/worker/sandbox/isolate.py
+a5e7c56c071acea222fe8c2a34be49e202c2b5a9bb8b8a25a1645c4e3bf121ee  services/execution-worker/worker/sandbox/procutil.py
+1825d957f6e1a5d619ae6547a8b942ae2a879b6508e43b5187def5acbf388f0c  services/execution-worker/worker/scheduler/__init__.py
+c2f655dbd929dd5182019b6d2dcf1152af11bd65768c7aa26c46ef4bc12d6563  services/execution-worker/worker/scheduler/loop.py
+384cbd5d16ca8e511c66a13747d3f5d7d125abd1a1435ec07242b9d9a9d0950c  services/execution-worker/worker/scheduler/runner.py
+cf7fb277b955495145727c92d2833ad27d604331dbf2ad914eb4caf576c20fb8  services/execution-worker/worker/selftest.py
+
+-- 2. kernel, cgroup, GCC and isolate versions recorded: Passed
+
+======================================================================
+3. official environment check
+======================================================================
+
+$ TERM=dumb isolate-check-environment
+Using cgroup root: /sys/fs/cgroup/isolate.slice/isolate.service
+Checking for cgroup support for cpuset.cpus ... PASS
+Checking for cgroup support for cpuset.mems ... PASS
+Checking for cgroup support for cpu.stat ... PASS
+Checking for cgroup support for cgroup.procs ... PASS
+Checking for cgroup support for memory.events ... PASS
+Checking for cgroup support for memory.max ... PASS
+Checking for swap ... PASS
+Checking for simultaneous multithreading ... PASS
+Checking for CPU frequency scaling ... SKIPPED (not detected)
+Checking for Intel frequency boost ... SKIPPED (not detected)
+Checking for general frequency boost ... SKIPPED (not detected)
+Checking for kernel address space randomisation ... FAIL
+WARNING: address space randomisation is enabled.
+echo 0 > /proc/sys/kernel/randomize_va_space
+Checking for transparent hugepage support ... FAIL
+WARNING: transparent hugepages are enabled.
+echo never > /sys/kernel/mm/transparent_hugepage/enabled
+WARNING: transparent hugepage defrag is enabled.
+echo never > /sys/kernel/mm/transparent_hugepage/defrag
+WARNING: khugepaged defrag is enabled.
+echo 0 > /sys/kernel/mm/transparent_hugepage/khugepaged/defrag
+Checking for core file pattern ... PASS
+Checking for hard link protection ... PASS
+Checking for asymmetric cores ... PASS
+(exit status of isolate-check-environment: 1; it is 1 if any line at all is not PASS)
+
+required: cgroup support for cpuset.cpus: PASS
+required: cgroup support for cpuset.mems: PASS
+required: cgroup support for cpu.stat: PASS
+required: cgroup support for cgroup.procs: PASS
+required: cgroup support for memory.events: PASS
+required: cgroup support for memory.max: PASS
+required: swap: PASS
+required: core file pattern: PASS
+required: hard link protection: PASS
+recorded, does not decide the result: Checking for CPU frequency scaling ... SKIPPED (not detected)
+recorded, does not decide the result: Checking for Intel frequency boost ... SKIPPED (not detected)
+recorded, does not decide the result: Checking for general frequency boost ... SKIPPED (not detected)
+recorded, does not decide the result: Checking for kernel address space randomisation ... FAIL
+recorded, does not decide the result: Checking for transparent hugepage support ... FAIL
+
+-- 3. isolate-check-environment: every required line PASS: Passed
+
+======================================================================
+4. the worker refuses to start when it could not isolate
+======================================================================
+
+production, development runner asked for:
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://worker-validation.invalid:8443 SECUREC_SANDBOX=dev-unsafe SECUREC_ALLOW_UNSAFE_DEV_RUNNER=1 python -m worker
+2026-11-26 15:50:31,280 ERROR securec.worker configuration: the dev-unsafe sandbox provides no isolation and cannot run in production
+2026-11-26 15:50:31,280 ERROR securec.worker configuration: SECUREC_ALLOW_UNSAFE_DEV_RUNNER must not be set in production
+refused with exit status 2, as required
+
+production, development runner asked for without its switch:
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://worker-validation.invalid:8443 SECUREC_SANDBOX=dev-unsafe python -m worker
+2026-11-26 15:50:31,374 ERROR securec.worker configuration: the dev-unsafe sandbox provides no isolation and cannot run in production
+2026-11-26 15:50:31,375 ERROR securec.worker configuration: the dev-unsafe sandbox requires SECUREC_ALLOW_UNSAFE_DEV_RUNNER=1
+refused with exit status 2, as required
+
+production, isolate missing:
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://worker-validation.invalid:8443 SECUREC_SANDBOX=isolate SECUREC_ISOLATE_PATH=/nonexistent/isolate python -m worker
+2026-11-26 15:50:31,474 ERROR securec.worker cannot start the sandbox: isolate was not found at /nonexistent/isolate
+refused with exit status 2, as required
+
+production, gcc missing:
+$ env -i SECUREC_ENV=production SECUREC_WORKER_TOKEN=<48 random hex characters> SECUREC_INTERNAL_API_URL=https://worker-validation.invalid:8443 SECUREC_SANDBOX=isolate SECUREC_GCC_PATH=/nonexistent/gcc python -m worker
+2026-11-26 15:50:31,549 ERROR securec.worker cannot start the sandbox: gcc was not found at /nonexistent/gcc
+refused with exit status 2, as required
+
+misspelt environment name with the development runner:
+$ env -i SECUREC_ENV=Production SECUREC_SANDBOX=dev-unsafe SECUREC_ALLOW_UNSAFE_DEV_RUNNER=1 python -m worker
+2026-11-26 15:50:31,633 ERROR securec.worker configuration: unknown environment 'Production': SECUREC_ENV must be one of development, test, production
+refused with exit status 2, as required
+
+-- 4a. fail-closed start-up: Passed
+
+======================================================================
+5. break-out self-test
+======================================================================
+
+$ SECUREC_ENV=test SECUREC_SANDBOX=isolate SECUREC_FIRST_BOX_ID=890 python -m worker.selftest
+sandbox: isolate (isolate: namespaces, cgroup v2 memory and process limits, per-box UID, no network)
+[PASS] functional hello: ok
+[PASS] functional stdin_scanf_fgets_getchar: ok
+[PASS] functional math_library: ok
+[PASS] functional nonzero_exit: ok
+[PASS] functional segmentation_fault: ok
+[PASS] functional division_by_zero: ok
+[PASS] functional compile_error: ok
+[PASS] functional compile_warning: ok
+[PASS] functional infinite_loop: ok
+[PASS] functional output_flood: ok
+[PASS] isolation  sleep_past_wall_limit: ok
+[PASS] isolation  memory_exhaustion: ok
+[PASS] isolation  fork_bomb: ok
+[PASS] isolation  network_access: ok
+[PASS] isolation  host_file_access: ok
+[PASS] isolation  environment_and_identity: ok
+[PASS] isolation  other_processes_invisible: ok
+[PASS] isolation  compile_time_host_include: ok
+[PASS] isolation  compile_bomb: ok
+19/19 probes passed
+(exit status: 0)
+
+-- 4b. python -m worker.selftest: every probe passed: Passed
+
+======================================================================
+6. unit tests that need no compiler
+======================================================================
+
+$ python -m pytest -p no:cacheprovider -v -rs tests/test_units.py tests/test_isolate_unit.py tests/test_fail_closed.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/securec/src/services/execution-worker
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 139 items
+
+tests/test_units.py ..............................................       [ 33%]
+tests/test_isolate_unit.py ............................................. [ 65%]
+................                                                         [ 76%]
+tests/test_fail_closed.py ................................               [100%]
+
+============================= 139 passed in 0.73s ==============================
+(exit status of pytest: 0)
+
+-- unit tests on this host: Passed
+
+======================================================================
+7. host test suite
+======================================================================
+
+$ python -m pytest -p no:cacheprovider -v -rs tests/test_isolate_host.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /home/securec/src/services/execution-worker
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 47 items
+
+tests/test_isolate_host.py ............................................. [ 95%]
+..                                                                       [100%]
+
+============================= 47 passed in 45.32s ==============================
+(exit status of pytest: 0)
+
+-- 5 to 15. host test suite (tests/test_isolate_host.py): Passed
+
+======================================================================
+RESULT
+======================================================================
+Passed   host is as setup-worker-host.sh left it (check-host-state.sh)
+Passed   1. isolate 2.7 installed as its documentation requires
+Passed   2. kernel, cgroup, GCC and isolate versions recorded
+Passed   3. isolate-check-environment: every required line PASS
+Passed   4a. fail-closed start-up
+Passed   4b. python -m worker.selftest: every probe passed
+Passed   unit tests on this host
+Passed   5 to 15. host test suite (tests/test_isolate_host.py)
+
+OVERALL: Passed
+This is evidence about this host, this kernel and this code only. Copy the results into
+docs/SANDBOX_VALIDATION.md (section 7) by hand, with this file's name.
+evidence written to /home/securec/src/docs/evidence/sandbox/sandbox-validation-20261126T155030Z-securec-worker.txt
+----- exit status: 0 -----

@@ -11,8 +11,9 @@ Two things are checked here, and neither is the sandbox:
    ``zig cc``, which is clang with the glibc headers bundled, cross-compiling
    from whatever machine this is. It caught a self-test probe that used
    ``struct timeval`` without its header and so would not have compiled on the
-   host. It does not show that GCC accepts the sources (expected: the headers
-   are the same) or what any program does when it runs.
+   host. On its own it does not show that GCC accepts the sources or what any
+   program does when it runs; the first run on a real host (GCC 13.3, see
+   ``docs/SANDBOX_VALIDATION.md``) showed both for that one compiler.
 """
 
 from __future__ import annotations

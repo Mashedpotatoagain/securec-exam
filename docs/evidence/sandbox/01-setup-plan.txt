@@ -1,0 +1,65 @@
+command: bash /home/securec/src/scripts/sandbox/setup-worker-host.sh --plan
+date (UTC): 2026-11-26T15:48:31Z
+host: securec-worker (user root, uid 0)
+system: Ubuntu 24.04.5 LTS
+kernel: 6.8.0-147-generic
+cgroup: cgroup2fs on /sys/fs/cgroup
+gcc: not installed
+isolate: not installed
+isolate tag and commit: no record (not installed by setup-worker-host.sh)
+----- output -----
+SecureC Exam: preparing this machine as an execution-worker host
+
+This machine: ubuntu 24.04, x86_64, kernel 6.8.0-147-generic
+Repository:   /home/securec/src
+
+What will be changed (each step is skipped if it is already done):
+
+ 1. Packages, with apt-get install --no-install-recommends:
+      wanted:  gcc libc6-dev make git ca-certificates pkg-config libcap-dev libseccomp-dev libsystemd-dev python3 python3-venv util-linux
+      missing: gcc make pkg-config libcap-dev libseccomp-dev libsystemd-dev python3-venv
+ 2. isolate 2.7, built from source:
+      git clone --depth 1 --branch v2.7 https://github.com/ioi/isolate.git /opt/securec-worker/src/isolate-v2.7
+      refused unless the tag is commit 8f185bb37f3f23e29b33b0c7727c91c13429abe3
+      make isolate isolate-cg-keeper ; make install, which installs
+        /usr/local/bin/isolate                        (owner root, mode 4755: setuid root, as isolate requires)
+        /usr/local/bin/isolate-check-environment      (the official environment check)
+        /usr/local/sbin/isolate-cg-keeper
+        /usr/local/lib/systemd/system/isolate.service and isolate.slice
+ 3. /usr/local/etc/isolate (replaces the default that make install writes; a different existing file is kept as .bak):
+        | # isolate configuration for the SecureC Exam worker HOST.
+        | # Written by scripts/sandbox/setup-worker-host.sh; edit that script, not this file.
+        | #
+        | # Boxes and box users are the same as in infrastructure/docker/isolate.conf (the
+        | # worker container). The one difference is cg_root. On a host with systemd,
+        | # isolate's own service (isolate.service, started below) is given a control
+        | # group by systemd and writes its path to the file named here; that is the
+        | # arrangement isolate's manual describes. The container has no systemd and names
+        | # an explicit path instead.
+        | 
+        | box_root = /var/local/lib/isolate
+        | lock_root = /run/isolate/locks
+        | cg_root = auto:/run/isolate/cgroup
+        | 
+        | # Each box runs under its own unprivileged UID and GID: first_uid + box id.
+        | first_uid = 60000
+        | first_gid = 60000
+        | num_boxes = 1000
+ 4. /etc/systemd/system/var-local-lib-isolate.mount: a tmpfs of 1g on /var/local/lib/isolate, enabled and mounted
+ 5. isolate.service enabled and started (systemd gives it a control group; isolate creates one per box inside)
+ 6. /etc/sysctl.d/60-securec-worker.conf, applied now and at every boot:
+        | kernel.core_pattern = core
+        | fs.protected_hardlinks = 1
+        | fs.protected_symlinks = 1
+        | kernel.dmesg_restrict = 1
+    and apport.service disabled if it is installed (it sets core_pattern back to a pipe at boot)
+ 7. Swap turned off now (swapoff -a) and its lines in /etc/fstab commented out; the original is kept as
+    /etc/fstab.before-securec-worker. isolate's manual: memory limits do not cover swapped-out data.
+ 8. A Python environment in /opt/securec-worker/venv with services/execution-worker/requirements.txt and pytest 9.2.0
+
+What is NOT changed: no firewall rule, no user account, no SSH setting, no worker service, no
+address-space-randomisation or CPU setting, nothing in the repository. The worker is not started.
+The firewall around this machine is yours to set: see docs/SANDBOX_VALIDATION.md, section 2.
+
+--plan: nothing was changed.
+----- exit status: 0 -----

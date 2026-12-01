@@ -10,11 +10,11 @@ Nothing in this document is inferred from "it should work": a platform is marked
 | --- | --- | --- |
 | Student desktop client | Windows 11 (x64) | **Tested in development**: unit tests and two end-to-end scenarios against a real server and worker, in an unpackaged build. Examination mode ran as a dry run with a hidden window. **Not validated on physical hardware**: the real full-screen window, capture exclusion, the real clipboard and the installed application have never been observed. The tests that would do so are in `docs/MANUAL_PLATFORM_TESTS.md`; none has been run |
 | Student desktop client | Windows 10 | Not run. Written to follow the same code path as Windows 11 (capture exclusion needs version 2004 or later); no Windows 10 machine was available |
-| Student desktop client | macOS | **Not run.** Adapter written; only its parsing and classification logic is unit-tested |
+| Student desktop client | macOS | **Blocked by external requirements**: on 2026-11-26 the project owner postponed macOS testing and development until a Mac is available. **Not run.** Adapter written; only its parsing and classification logic is unit-tested |
 | Student desktop client | Linux, X11 session | **Not run.** As macOS |
 | Student desktop client | Linux, Wayland session | **Not run.** Reduced capability by design (see below) |
-| Windows installer (NSIS, x64) | Windows 11 | **Built**, on 2026-11-26 at 04:14, before later changes to the client. The packaged application started from the unpacked build and showed its first window; nothing was done in it. The installer itself has not been run; install, upgrade and uninstall are untested. Unsigned, no icon, no provisioned server address. By the code, that build could not accept a server address typed by the student (the client's request filter cancelled its own check of the address); this was fixed in the source afterwards and is unconfirmed in a running application. **Rebuild before testing** (`docs/MANUAL_PLATFORM_TESTS.md`, section 3.2) |
-| macOS (DMG) and Linux (AppImage, DEB) packages | macOS, Linux | **Never built** |
+| Windows installer (NSIS, x64) | Windows 11 | **Built**, from the source on which the client's unit tests (180) and end-to-end suite (2) had just passed. Its size, build time and SHA-256 are in `docs/PACKAGING_GUIDE.md`, section 4.1, and in `docs/MANUAL_PLATFORM_TESTS.md`, section 1; they are not repeated here. **The installer has not been run**; install, upgrade and uninstall are untested, and nothing is recorded about this build having been started. Unsigned, no icon, no provisioned server address. An earlier packaged build was once started from its unpacked folder and showed its first window (`docs/TESTING_REPORT.md`); nothing was done in it. By the code, the first build, made at 04:14 on 2026-11-26, could not accept a server address typed by the student (the client's request filter cancelled its own check of the address). That was fixed in the source before the present build and is unconfirmed in a running application. Every build so far is version 0.1.0 under the same file name: check the hash before testing (`docs/MANUAL_PLATFORM_TESTS.md`, section 3.2) |
+| macOS (DMG) and Linux (AppImage, DEB) packages | macOS, Linux | **Never built.** macOS: Blocked by external requirements (postponed by the project owner on 2026-11-26 until a Mac is available) |
 | Admin portal | Chromium (headless, Windows) | **Verified** by unit and end-to-end tests |
 | Admin portal | Firefox, Safari, Edge | Not run |
 | API server | Windows 11, Python 3.13, SQLite | **Verified** by the automated tests (development configuration) |
@@ -38,7 +38,7 @@ Executed on Windows 11 only.
 | Operating-system identification | Reads the build number; distinguishes 10 from 11 | Yes (real probe) |
 | Virtual-machine detection | System manufacturer, model and BIOS strings through CIM, at the pre-examination checks only | Real probe on a physical machine. **Never run inside a virtual machine** |
 | Remote-session detection | The `SESSIONNAME` environment variable of the client's own process (`RDP-…` means Remote Desktop), at the checks only. No other remote-access product is recognised this way, and a session that turns remote after the process started may not be noticed | Real probe in a local session. **Never run inside a remote session** |
-| Running-application check | `tasklist`, compared locally with a fixed list of process names, at the checks and every 20 seconds during the examination. A tool not on the list, or renamed, is not found. What is already running when examination mode is entered is not reported | The real probe read the process list. The checks that depend on it were made advisory for that run and what it found was not recorded, so the positive case (a listed tool running, and its report) rests on unit tests |
+| Running-application check | `tasklist`, compared locally with a fixed list of process names, at the checks, once on every entry into examination mode, and every 20 seconds during the examination. A tool not on the list, or renamed, is not found. On entry, what is running is reported unless the checks of the same launch had already reported it; a tool is reported once per entry (`docs/MANUAL_PLATFORM_TESTS.md`, section 6.2) | The real probe read the process list. The checks that depend on it were made advisory for that run and what it found was not recorded, so the positive case (a listed tool running, and its report) rests on unit tests. The report on entry: unit tests of what the main process sends and, separately, of the page passing it on to the server; never the two together (manual test W-05) |
 | Foreground application | Foreground window's process, sampled only while focus is lost | Real probe; the classification is unit-tested. No real switch to another application was made |
 | Focus loss, lock overlay, event | Window blur and focus events | End-to-end, with a `blur` event emitted by the test on a hidden window. No key was pressed and no other application came to the front |
 | Paste, drop and context-menu blocking | Event interception in the page | End-to-end, with a paste event and a drop event constructed by the test. **Not with the real system clipboard, and no real drag** |
@@ -58,6 +58,9 @@ cover is written out in `docs/MANUAL_PLATFORM_TESTS.md`, section 6. Neither is
 prevention of screen capture or of remote access in general.
 
 ### macOS
+
+Status: **Blocked by external requirements.** On 2026-11-26 the project owner postponed macOS
+testing and development until a Mac is available.
 
 Not executed. What the adapter is written to do:
 
@@ -135,7 +138,8 @@ taken from the code, in `docs/MANUAL_PLATFORM_TESTS.md`:
 - Windows: tests W-01 to W-28, with preparation commands, the order to run them
   in, and a results log. Every test needs a person at the machine.
 - macOS (Apple Silicon and Intel) and Ubuntu (X11 and Wayland): the same list as
-  templates, every row "Untested".
+  templates. Every Ubuntu row is "Untested"; every macOS row is "Blocked by
+  external requirements" (postponed on 2026-11-26 until a Mac is available).
 - A validation matrix with one row per protection and one column per platform.
   A cell changes from "Untested" only when the named test has been run on that
   platform.

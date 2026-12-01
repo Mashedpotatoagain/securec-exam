@@ -31,28 +31,40 @@ Read this before planning a date.
 - the student desktop client and the admin portal in development and test mode, with their automated
   tests, including end-to-end runs against a real backend process.
 
+**Run once, in a validation environment (2026-11-26).** The server stack and the worker container
+were built and run in two KVM virtual machines on one workstation (Ubuntu 24.04.5, Docker Engine
+29.10.1, Compose 5.8.0), with throw-away certificates, no DNS name and no public address.
+[DEPLOYMENT_VALIDATION.md](DEPLOYMENT_VALIDATION.md) has every observation and what that
+environment cannot show:
+
+| Item | Files | What was observed |
+| --- | --- | --- |
+| Container images | `infrastructure/docker/*.Dockerfile`, `infrastructure/docker/worker-entrypoint.sh`, `.dockerignore` | All build; the stack and the worker run from them |
+| Compose stacks | `infrastructure/deployment/docker-compose.prod.yml`, `infrastructure/deployment/docker-compose.worker.yml` | Started, health checks, restarts, scaling |
+| Reverse proxy | `infrastructure/nginx/nginx.conf`, `infrastructure/nginx/admin-static.conf` | Routing, WebSocket forwarding, TLS settings |
+| Backup and restore | `infrastructure/backup/backup.sh`, `infrastructure/backup/restore.sh` | A backup and a restore on PostgreSQL 18 with synthetic records, and three refusals |
+| The `isolate` sandbox in the worker container | `infrastructure/docker/isolate.conf`, `services/execution-worker/worker/sandbox/isolate.py` | Self-test 19 of 19 and the sandbox host suite, inside the container |
+
+Not run there: a compile-and-run job from a student through the proxy to the worker and back, and
+any use by a person from a second computer.
+
 **Written but not run.** None of the following has been executed. Treat the first run of each as a
 test of the files themselves, on a machine that holds no real data:
 
 | Item | Files |
 | --- | --- |
-| Container images | `infrastructure/docker/*.Dockerfile`, `infrastructure/docker/worker-entrypoint.sh`, `.dockerignore` |
-| Compose stacks | `docker-compose.yml`, `infrastructure/deployment/docker-compose.prod.yml`, `infrastructure/deployment/docker-compose.worker.yml` |
-| Reverse proxy | `infrastructure/nginx/nginx.conf`, `infrastructure/nginx/admin-static.conf`, `infrastructure/nginx/admin-dev.conf` |
-| Backup and restore | `infrastructure/backup/backup.sh`, `infrastructure/backup/restore.sh` |
-| Monitoring | `infrastructure/deployment/prometheus.yml` |
+| The development Compose stack | `docker-compose.yml`, `infrastructure/nginx/admin-dev.conf` (parsed by Compose and by nginx only) |
+| Monitoring | `infrastructure/deployment/prometheus.yml` and the `monitoring` profile |
 | CI and packaging workflows | `.github/workflows/ci.yml`, `.github/workflows/package.yml` |
-| PostgreSQL | the migration, including its PostgreSQL-only triggers, has only been applied to SQLite |
-| Redis | exercised only against an in-process fake (`fakeredis`) |
-| The `isolate` sandbox | `services/execution-worker/worker/sandbox/isolate.py`, `infrastructure/docker/isolate.conf` |
 | macOS and Linux clients | the platform adapters and the DMG, AppImage and DEB installers |
 | Code signing and notarisation | not configured |
 
-Image tags in those files (`postgres:18-alpine`, `redis:8-alpine`, `nginx:1.30-alpine`,
-`python:3.13-slim-bookworm`, `node:24-bookworm-slim`, the Prometheus exporter tags) and the
-`isolate` tag (`v2.7`, also pinned by commit) were checked to exist upstream on 2026-11-26.
-**Nothing has been pulled or built**: system package names inside the images, and whether each
-image builds, are still unverified. See `docs/DEPLOYMENT_VALIDATION.md`.
+The images `postgres:18-alpine`, `redis:8-alpine`, `nginx:1.30-alpine`,
+`python:3.13-slim-bookworm`, `node:24-bookworm-slim` and `debian:bookworm-slim` were pulled, and
+`isolate` was built at tag `v2.7` (also pinned by commit), in that run;
+`docs/DEPLOYMENT_VALIDATION.md` lists their digests. The Prometheus exporter tags were only
+checked to exist upstream on 2026-11-26. PostgreSQL and Redis outside the deployment are covered
+by their own documents (`docs/POSTGRESQL_VALIDATION.md`).
 
 Test results are in [TESTING_REPORT.md](TESTING_REPORT.md), measured load in
 [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md), and everything that is missing or unproven in
@@ -83,8 +95,10 @@ boundary (ADR-005 in [ARCHITECTURAL_DECISIONS.md](../ARCHITECTURAL_DECISIONS.md)
 
 ### Server host
 
-- A 64-bit Linux host with a container runtime that provides `docker compose` (Compose v2 syntax is
-  used: `name:`, profiles, `depends_on.condition`).
+- A 64-bit Linux host with Docker Engine and the Compose plugin, 2.20 or later, installed from
+  Docker's own repository: `sudo sh scripts/deploy/install-docker.sh --add-user` does that on
+  Ubuntu and Debian ([DEPLOYMENT.md](DEPLOYMENT.md), section 6, step 0). Run on Ubuntu 24.04
+  with Docker Engine 29.10.1 and Compose 5.8.0.
 - A DNS name for the service, for example `exam.example.edu`, and a TLS certificate for it that the
   students' operating systems already trust (see [section 4.3](#43-certificates)).
 - A second name and certificate for the private worker listener, for example
@@ -103,8 +117,14 @@ boundary (ADR-005 in [ARCHITECTURAL_DECISIONS.md](../ARCHITECTURAL_DECISIONS.md)
 - A dedicated Linux virtual machine. It must run nothing else of value: no database, no API, no
   other secrets.
 - A kernel with **cgroup v2** (the unified hierarchy). `isolate` is used in control-group mode.
-- A container runtime able to start a **privileged** container with a private cgroup namespace
-  (`privileged: true`, `cgroup: private`). This is why the host is dedicated.
+- **Docker Engine 28 or later**, installed the same way. The worker container is not
+  `privileged`, but it is given eight capabilities, no AppArmor profile and a writable cgroup
+  tree (`writable-cgroups=true`, which older engines do not have), with a private cgroup
+  namespace. That is still a great deal, and it is why the host is dedicated.
+- Kernel settings the container requires and checks at every start, set by
+  `sudo sh scripts/deploy/prepare-worker-host.sh`: core dumps not piped to a helper (a stock
+  Ubuntu pipes them to `apport`; the script also disables `apport.service`), swap off, hard-link
+  protection on. The container refuses to start on a host without them.
 - Outbound network access to the server host's private listener (8443) and nothing else.
 
 ### Staff workstations
@@ -192,7 +212,8 @@ These follow from the design and are not optional.
 ## 5. First-run steps
 
 The commands are the ones in the header of each Compose file. They are run from the repository root
-on the server host unless stated otherwise. **Written but not run:** see section 1.
+on the server host unless stated otherwise. They were run once, in a validation environment: see
+section 1. `scripts/deploy/validate-deployment.sh` rehearses them on a scratch host.
 
 1. **Get the code** onto the server host and onto the worker host (the worker image is built from the
    same repository).

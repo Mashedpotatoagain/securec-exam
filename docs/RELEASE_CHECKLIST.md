@@ -293,10 +293,10 @@ instead; it has never run.
 | | |
 | --- | --- |
 | File | `apps/student-desktop/release/SecureC-Exam-Setup-0.1.0-x64.exe` |
-| Size | 123,048,627 bytes |
-| SHA-256 | `d163cd16783ff1929c189f66958ee9775c2b74c9e229420c9b5c880afa2a91ae` |
+| Size | 123,053,401 bytes |
+| SHA-256 | `00ebd9cedd013cb7354133ae2bcad78bd5edc2401f4b9b70c91f7d37197863fb` |
 | Checksum file | `apps/student-desktop/release/SHA256SUMS.txt`, written 2026-11-26; verified with `sha256sum --check` |
-| Built | on the development machine, from the source as committed after the client fixes of the readiness cycle; the file's time stamp is 2026-11-26 21:06 (+05:30). Rebuild and replace these values whenever the client changes |
+| Built | on the development machine, from the source as committed after the client fixes of the readiness cycle; the file's time stamp is 2026-12-01 13:29 (+05:30). Rebuild and replace these values whenever the client changes |
 | Signed | No. `Get-AuthenticodeSignature` reports `NotSigned` |
 | Server address | None provisioned. The client asks each student for the address |
 | Icon | Electron's default |
@@ -409,6 +409,9 @@ Get-AuthenticodeSignature .\SecureC-Exam-Setup-<version>-x64.exe | Format-List S
 ---
 
 ## 4. Code signing and notarisation on macOS
+
+**Status: Blocked by external requirements.** On 2026-11-26 the project owner postponed macOS
+testing and development until a Mac is available.
 
 **No Apple developer identity exists, no Mac was available, and no macOS installer has been built.**
 The macOS part of the client has never run ([PLATFORM_COMPATIBILITY.md](PLATFORM_COMPATIBILITY.md)).

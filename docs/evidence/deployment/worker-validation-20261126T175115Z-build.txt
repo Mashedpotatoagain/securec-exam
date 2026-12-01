@@ -1,0 +1,163 @@
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from worker.Dockerfile
+#1 transferring dockerfile: 7.01kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 1.8s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 1.51kB done
+#3 DONE 0.0s
+
+#4 [isolate-build 1/3] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#4 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 90.82kB done
+#5 DONE 0.0s
+
+#6 [isolate-build 3/3] RUN git clone --depth 1 --branch "v2.7" https://github.com/ioi/isolate.git /src/isolate  && actual="$(git -C /src/isolate rev-parse HEAD)"  && if [ "${actual}" != "8f185bb37f3f23e29b33b0c7727c91c13429abe3" ]; then       echo "isolate v2.7 is at commit ${actual}, expected 8f185bb37f3f23e29b33b0c7727c91c13429abe3" >&2; exit 1;     fi  && make -C /src/isolate isolate
+#6 CACHED
+
+#7 [runtime  7/12] WORKDIR /app
+#7 CACHED
+
+#8 [runtime  5/12] COPY infrastructure/docker/isolate.conf /usr/local/etc/isolate
+#8 CACHED
+
+#9 [isolate-build 2/3] RUN apt-get update  && apt-get install -y --no-install-recommends       build-essential ca-certificates git libcap-dev libseccomp-dev libsystemd-dev pkg-config  && rm -rf /var/lib/apt/lists/*
+#9 CACHED
+
+#10 [runtime  3/12] COPY --from=isolate-build /src/isolate/isolate /usr/local/bin/isolate
+#10 CACHED
+
+#11 [runtime  4/12] COPY --from=isolate-build /src/isolate/isolate-check-environment /usr/local/bin/isolate-check-environment
+#11 CACHED
+
+#12 [runtime  2/12] RUN apt-get update  && apt-get install -y --no-install-recommends       gcc libc6-dev libcap2 libseccomp2 python3 python3-venv ca-certificates util-linux  && rm -rf /var/lib/apt/lists/*  && useradd --system --uid 10002 --create-home --shell /usr/sbin/nologin worker
+#12 CACHED
+
+#13 [runtime  6/12] RUN chown root:root /usr/local/bin/isolate /usr/local/bin/isolate-check-environment /usr/local/etc/isolate  && chmod 0755 /usr/local/bin/isolate-check-environment  && chmod 4755 /usr/local/bin/isolate  && chmod 0644 /usr/local/etc/isolate  && mkdir -p /var/local/lib/isolate /run/isolate/locks
+#13 CACHED
+
+#14 [runtime  8/12] COPY services/execution-worker/requirements.txt ./requirements.txt
+#14 CACHED
+
+#15 [runtime  9/12] RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+#15 CACHED
+
+#16 [runtime 10/12] COPY services/execution-worker/worker ./worker
+#16 DONE 0.1s
+
+#17 [runtime 11/12] COPY infrastructure/docker/worker-entrypoint.sh /usr/local/bin/worker-entrypoint.sh
+#17 DONE 0.0s
+
+#18 [runtime 12/12] RUN chmod 0755 /usr/local/bin/worker-entrypoint.sh
+#18 DONE 0.2s
+
+#19 exporting to image
+#19 exporting layers 0.1s done
+#19 exporting manifest sha256:e0ca2ccaee1abf61c8d47590955976731c437ab918309984789c03f135b6a799 done
+#19 exporting config sha256:bae2c1c5d17524df6e408aaa49e740ddcfde3effb6f9f3a8098b83b70dcf87e2 done
+#19 exporting attestation manifest sha256:b3595d332f24202daeab9cf46b6a5dc2ab50d5da8cef114fbe652e117315e203 done
+#19 exporting manifest list sha256:7eb23fbe597a8295bddb6037a6f840a37336e3f75845f19d8f0e0814706683e2 done
+#19 naming to docker.io/securec/worker:0.1.0 done
+#19 unpacking to docker.io/securec/worker:0.1.0 0.0s done
+#19 DONE 0.1s
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from worker.Dockerfile
+#1 transferring dockerfile: 7.01kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:bookworm-slim
+#2 DONE 0.4s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 1.51kB done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 178.50kB done
+#4 DONE 0.0s
+
+#5 [isolate-build 1/3] FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#5 resolve docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#5 DONE 0.0s
+
+#6 [runtime  9/12] RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
+#6 CACHED
+
+#7 [runtime  8/12] COPY services/execution-worker/requirements.txt ./requirements.txt
+#7 CACHED
+
+#8 [runtime 10/12] COPY services/execution-worker/worker ./worker
+#8 CACHED
+
+#9 [isolate-build 2/3] RUN apt-get update  && apt-get install -y --no-install-recommends       build-essential ca-certificates git libcap-dev libseccomp-dev libsystemd-dev pkg-config  && rm -rf /var/lib/apt/lists/*
+#9 CACHED
+
+#10 [runtime  3/12] COPY --from=isolate-build /src/isolate/isolate /usr/local/bin/isolate
+#10 CACHED
+
+#11 [runtime  7/12] WORKDIR /app
+#11 CACHED
+
+#12 [runtime 11/12] COPY infrastructure/docker/worker-entrypoint.sh /usr/local/bin/worker-entrypoint.sh
+#12 CACHED
+
+#13 [runtime  2/12] RUN apt-get update  && apt-get install -y --no-install-recommends       gcc libc6-dev libcap2 libseccomp2 python3 python3-venv ca-certificates util-linux  && rm -rf /var/lib/apt/lists/*  && useradd --system --uid 10002 --create-home --shell /usr/sbin/nologin worker
+#13 CACHED
+
+#14 [runtime  4/12] COPY --from=isolate-build /src/isolate/isolate-check-environment /usr/local/bin/isolate-check-environment
+#14 CACHED
+
+#15 [runtime  6/12] RUN chown root:root /usr/local/bin/isolate /usr/local/bin/isolate-check-environment /usr/local/etc/isolate  && chmod 0755 /usr/local/bin/isolate-check-environment  && chmod 4755 /usr/local/bin/isolate  && chmod 0644 /usr/local/etc/isolate  && mkdir -p /var/local/lib/isolate /run/isolate/locks
+#15 CACHED
+
+#16 [isolate-build 3/3] RUN git clone --depth 1 --branch "v2.7" https://github.com/ioi/isolate.git /src/isolate  && actual="$(git -C /src/isolate rev-parse HEAD)"  && if [ "${actual}" != "8f185bb37f3f23e29b33b0c7727c91c13429abe3" ]; then       echo "isolate v2.7 is at commit ${actual}, expected 8f185bb37f3f23e29b33b0c7727c91c13429abe3" >&2; exit 1;     fi  && make -C /src/isolate isolate
+#16 CACHED
+
+#17 [runtime  5/12] COPY infrastructure/docker/isolate.conf /usr/local/etc/isolate
+#17 CACHED
+
+#18 [runtime 12/12] RUN chmod 0755 /usr/local/bin/worker-entrypoint.sh
+#18 CACHED
+
+#19 [validation 1/3] RUN /opt/venv/bin/pip install --no-cache-dir pytest==9.2.0  && mkdir -p /opt/securec/services/execution-worker  && ln -s /app/worker /opt/securec/services/execution-worker/worker
+#19 0.759 Collecting pytest==9.2.0
+#19 1.088   Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+#19 1.326      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 411.8/411.8 kB 1.7 MB/s eta 0:00:00
+#19 1.417 Collecting iniconfig>=2
+#19 1.491   Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+#19 1.587 Collecting packaging>=24
+#19 1.661   Downloading packaging-26.4-py3-none-any.whl (140 kB)
+#19 1.672      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 140.0/140.0 kB 14.4 MB/s eta 0:00:00
+#19 1.759 Collecting pluggy<2,>=1.6
+#19 1.833   Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+#19 1.931 Collecting pygments>=2.15
+#19 2.007   Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+#19 2.118      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 11.3 MB/s eta 0:00:00
+#19 2.171 Installing collected packages: pygments, pluggy, packaging, iniconfig, pytest
+#19 2.767 Successfully installed iniconfig-2.3.1 packaging-26.4 pluggy-1.7.0 pygments-2.21.0 pytest-9.2.0
+#19 DONE 2.9s
+
+#20 [validation 2/3] COPY services/execution-worker/pyproject.toml /opt/securec/services/execution-worker/pyproject.toml
+#20 DONE 0.0s
+
+#21 [validation 3/3] COPY services/execution-worker/tests /opt/securec/services/execution-worker/tests
+#21 DONE 0.0s
+
+#22 exporting to image
+#22 exporting layers
+#22 exporting layers 0.4s done
+#22 exporting manifest sha256:1dba19cc1d05bd3575e888a46a78cd6b8309775d5f323aadbe8536585ee6ea38 done
+#22 exporting config sha256:16c582ab5b6936ce8e67a49a8fd25f38f82a4064950146e0762bf18baadbc05d done
+#22 exporting attestation manifest sha256:176a30f96a9eadf70294d26f863388f2791c265ac4c2c75a27386f411823140a done
+#22 exporting manifest list sha256:a290601512794e10aacdf747abbaa10b72efbe343df7b24d874ad0a5b4481961 done
+#22 naming to docker.io/securec/worker-validation:0.1.0 done
+#22 unpacking to docker.io/securec/worker-validation:0.1.0 0.1s done
+#22 DONE 0.6s

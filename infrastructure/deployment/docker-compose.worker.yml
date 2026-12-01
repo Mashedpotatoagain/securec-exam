@@ -22,7 +22,11 @@
 # SECUREC_WORKER_ID (unique per host), and optionally SECUREC_WORKER_CONCURRENCY
 # and SECUREC_INTERNAL_CA_BUNDLE.
 #
-# STATUS: written but not run during development (no Linux host was available).
+# Before the first start, prepare the host (core dumps, swap) and validate:
+#   sudo sh scripts/deploy/prepare-worker-host.sh
+#   scripts/deploy/validate-worker.sh
+#
+# STATUS: docs/DEPLOYMENT_VALIDATION.md says where and how this file was run.
 
 name: securec-exam-worker
 
@@ -32,11 +36,49 @@ services:
       context: ../..
       dockerfile: infrastructure/docker/worker.Dockerfile
     image: securec/worker:0.1.0
+    # A worker that CRASHES is started again. A worker that REFUSES to start
+    # (unacceptable configuration, a failed self-test) is not: the entry point
+    # then keeps the container up with nothing running in it, so that the
+    # hostile self-test probes are not run again every half minute for ever.
+    # Such a container is "unhealthy" below, and its log says why.
     restart: unless-stopped
-    # isolate needs to create namespaces and control groups. This is why the host is dedicated.
-    # The entry point refuses to start without a private cgroup namespace on cgroup v2:
-    # it moves the worker into a child control group and delegates another to isolate.
-    privileged: true
+    healthcheck:
+      test: ["CMD-SHELL", "[ ! -e /run/securec-worker.refused ] && kill -0 \"$$(cat /run/securec-worker.pid)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+      # The self-test runs before the worker takes jobs; give it time.
+      start_period: 3m
+    # What isolate needs, and no more. The container is NOT "privileged".
+    #
+    # isolate creates namespaces, mounts file systems, changes root, switches to
+    # a per-box user and manages control groups for every program. In the
+    # validation run (docs/DEPLOYMENT_VALIDATION.md) the self-test and the
+    # sandbox host suite passed with exactly the eight capabilities below, and
+    # the self-test failed when any one of them was taken away:
+    #   SYS_ADMIN     namespaces and mounts            NET_ADMIN     the loopback interface of a box
+    #   SYS_CHROOT    the root directory of a box      SETUID/SETGID the per-box user
+    #   CHOWN, FOWNER, DAC_OVERRIDE                    files that belong to the box user
+    # Two more things are needed:
+    #   apparmor=unconfined      Docker's default AppArmor profile forbids mounting
+    #   writable-cgroups=true    control groups are read-only in a container otherwise.
+    #                            This option needs Docker Engine 28 or later.
+    # What stays in force, unlike with "privileged: true": Docker's system-call
+    # filter (seccomp), its masked and read-only paths under /proc and /sys, no
+    # access to the host's devices, and none of the other capabilities
+    # (SYS_MODULE, SYS_RAWIO, SYS_PTRACE, SYS_TIME, SYS_BOOT, ...).
+    #
+    # SYS_ADMIN without AppArmor is still a great deal. This container is not a
+    # security boundary; the dedicated virtual machine is.
+    #
+    # The entry point refuses to start without a private cgroup namespace on
+    # cgroup v2 and a writable cgroup tree: it moves the worker into a child
+    # control group and delegates another to isolate.
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, NET_ADMIN, SYS_CHROOT, SETUID, SETGID, CHOWN, FOWNER, DAC_OVERRIDE]
+    security_opt:
+      - apparmor=unconfined
+      - writable-cgroups=true
     cgroup: private
     # On "stop" the worker finishes the jobs it is running. Ten seconds, the
     # default, is shorter than a compile followed by a run at the usual limits.
