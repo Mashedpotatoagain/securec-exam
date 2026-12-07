@@ -28,15 +28,15 @@ supported**, per platform, with the evidence for it:
 
 ## Components
 
-| Component | Location | Technology |
-| --- | --- | --- |
-| Student desktop client | `apps/student-desktop` | Electron, React, TypeScript, Monaco editor |
-| Admin and invigilator portal | `apps/admin-web` | React, TypeScript, Vite, Tailwind |
-| API server | `services/backend` | Python, FastAPI, SQLAlchemy, Alembic; PostgreSQL and Redis in production |
-| Execution worker | `services/execution-worker` | Python; GCC inside the `isolate` sandbox, on its own Linux VM |
-| Shared types and validation | `packages/` | TypeScript |
-| Deployment | `infrastructure/`, `docker-compose.yml` | Docker Compose, nginx (run in a validation environment: [docs/DEPLOYMENT_VALIDATION.md](docs/DEPLOYMENT_VALIDATION.md)) |
-| Sample examination | `sample-data/` | Five questions with reference solutions |
+| Component                    | Location                                | Technology                                                                                                              |
+| ---------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Student desktop client       | `apps/student-desktop`                  | Electron, React, TypeScript, Monaco editor                                                                              |
+| Admin and invigilator portal | `apps/admin-web`                        | React, TypeScript, Vite, Tailwind                                                                                       |
+| API server                   | `services/backend`                      | Python, FastAPI, SQLAlchemy, Alembic; PostgreSQL and Redis in production                                                |
+| Execution worker             | `services/execution-worker`             | Python; GCC inside the `isolate` sandbox, on its own Linux VM                                                           |
+| Shared types and validation  | `packages/`                             | TypeScript                                                                                                              |
+| Deployment                   | `infrastructure/`, `docker-compose.yml` | Docker Compose, nginx (run in a validation environment: [docs/DEPLOYMENT_VALIDATION.md](docs/DEPLOYMENT_VALIDATION.md)) |
+| Sample examination           | `sample-data/`                          | Five questions with reference solutions                                                                                 |
 
 Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Decisions and their
 reasons: [ARCHITECTURAL_DECISIONS.md](ARCHITECTURAL_DECISIONS.md).
@@ -46,6 +46,21 @@ reasons: [ARCHITECTURAL_DECISIONS.md](ARCHITECTURAL_DECISIONS.md).
 Requires Windows 10 or 11, Python 3.12 or later, Node.js 22 or later and
 PowerShell 7 (`pwsh`). Everything runs on your own machine; nothing is installed
 outside the repository folder.
+
+**0. Verify prerequisites and network mirrors (recommended).**
+
+On Windows (PowerShell 7):
+
+```powershell
+pwsh scripts/setup/pre-setup.ps
+```
+
+Note:Windows PowerShell's default execution policy (Restricted or AllSigned) blocks unsigned .ps1 files downloaded from the internet. Run this command once in your PowerShell 7 window to allow local scripts to run and unblock all .ps1 files in the repository:
+
+```
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
+Get-ChildItem -Recurse -Filter "*.ps1" | Unblock-File
+```
 
 **1. Set up, once.**
 
@@ -74,7 +89,8 @@ in as `invigilator1@college.edu` in a private browser window and open **Monitor*
 **4. Student.** Start the application (no installation needed):
 
 ```powershell
-& "apps\student-desktopelease\win-unpacked\SecureC Exam.exe"
+& "apps\student-desktop
+elease\win-unpacked\SecureC Exam.exe"
 ```
 
 Examination server `http://127.0.0.1:8000`; sign in with `CS001` and
@@ -100,6 +116,7 @@ In the portal, as the instructor:
    $env:SECUREC_ENV = 'development'; $env:SECUREC_DATABASE_URL = 'sqlite:///./.data/securec-manual.sqlite3'
    ..\..\.venv\Scripts\python.exe -m app.cli import-questions --exam <examination id> --file ..\..\sample-data\practice_exam.json
    ```
+
 3. **Roster** tab, **Import a roster**: choose a CSV file.
    [`sample-data/demo_roster.csv`](sample-data/demo_roster.csv) has five made-up
    students and shows the columns; only `roll_number`, `name` and `email` are
